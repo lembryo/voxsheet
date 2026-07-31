@@ -8,9 +8,8 @@ A virtual-scrolling **React spreadsheet / data grid** for millions of rows.
 [![types](https://img.shields.io/npm/types/@lembryo/voxsheet.svg)](https://www.npmjs.com/package/@lembryo/voxsheet)
 [![license](https://img.shields.io/npm/l/@lembryo/voxsheet.svg)](./LICENSE)
 
-Render millions of rows smoothly with DOM-based virtual scrolling. Excel-like
-selection, editing, autofill, clipboard, column resize, and host-controlled
-(server-driven) sort / filter / search. React component, peer-dependency model,
+Render millions of rows smoothly with DOM-based virtual scrolling. Excel-like selection, editing, autofill, clipboard,
+column resize, and host-controlled (server-driven) sort / filter / search. React component, peer-dependency model,
 TypeScript-first, no external CSS framework.
 
 *
@@ -20,16 +19,13 @@ TypeScript-first, no external CSS framework.
 
 ## Why voxsheet?
 
-voxsheet combines a **free (MIT) Excel-like editing experience** with a
-**server-driven design** from day one.
+voxsheet combines a **free (MIT) Excel-like editing experience** with a **server-driven design** from day one.
 
-- **Free Excel-like editing** — autofill (fill handle), multi-range selection,
-  copy & paste, and column resizing built in.
-- **Server-driven by design** — sort, filter, search, and pagination are
-  delegated to your backend through `fetchRows`; even huge datasets fetch only
-  the visible window.
-- **React-native / DOM-based** — hooks, controlled props, JSX cells; extend and
-  inspect with ordinary DOM (no canvas).
+- **Free Excel-like editing** — autofill (fill handle), multi-range selection, copy & paste, and column resizing built
+  in.
+- **Server-driven by design** — sort, filter, search, and pagination are delegated to your backend through `fetchRows`;
+  even huge datasets fetch only the visible window.
+- **React-native / DOM-based** — hooks, controlled props, JSX cells; extend and inspect with ordinary DOM (no canvas).
 - **TypeScript-first, no external CSS, peer dependencies.**
 
 Several of these features are paid or separately licensed in other major grids:
@@ -57,21 +53,20 @@ npm install @lembryo/voxsheet
 
 ## Quick start
 
-`VoxSheet` is **controlled and transport-agnostic**: you own the data source
-(`fetchRows`) and the domain state (`sort` / `filters` / `search`), the grid owns
-the viewport, selection, editing buffer, and keyboard.
+`VoxSheet` is **controlled and transport-agnostic**: you own the data source (`fetchRows`) and the domain state
+(`sort` / `filters` / `search`), the grid owns the viewport, selection, editing buffer, and keyboard.
 
 ```tsx
-import { useCallback, useState } from "react"
-import { VoxSheet } from "@lembryo/voxsheet"
-import type { Column, FetchResult, Query, SortSpec } from "@lembryo/voxsheet"
+import {useCallback, useState} from "react"
+import {VoxSheet} from "@lembryo/voxsheet"
+import type {Column, FetchResult, Query, SortSpec} from "@lembryo/voxsheet"
 import "@lembryo/voxsheet/styles.css"
 
 const columns: Column[] = [
-    { name: "id", type: "number" },
-    { name: "name", type: "string" },
-    { name: "salary", type: "number", format: { kind: "number", options: { style: "currency", currency: "USD" } } },
-    { name: "joinedAt", type: "date" },
+    {name: "id", type: "number"},
+    {name: "name", type: "string"},
+    {name: "salary", type: "number", format: {kind: "number", options: {style: "currency", currency: "USD"}}},
+    {name: "joinedAt", type: "date"},
 ]
 
 export function App() {
@@ -83,7 +78,7 @@ export function App() {
     const fetchRows = useCallback(async (query: Query, signal: AbortSignal): Promise<FetchResult> => {
         const res = await fetch("/api/rows", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {"Content-Type": "application/json"},
             body: JSON.stringify(query),
             signal,
         })
@@ -127,20 +122,18 @@ type FetchResult = {
 type FetchRowsFn = (query: Query, signal: AbortSignal) => Promise<FetchResult>
 ```
 
-**Row-number gutter.** The left gutter width auto-fits to the largest row number
-(`totalRows`) by default, so `"1,000,000"` and `"100,000,000"` are never clipped;
-set `rowHeaderWidth` to fix it or `autoRowHeaderWidth={false}` for the legacy 52px.
-Return `ordinals[i] === null` to render a **blank** gutter for that row (e.g. a
-frozen header row) while keeping the cell itself; `undefined` falls back to
+**Row-number gutter.** The left gutter width auto-fits to the largest row number (`totalRows`) by default, so
+`"1,000,000"` and `"100,000,000"` are never clipped; set `rowHeaderWidth` to fix it or `autoRowHeaderWidth={false}` for
+the legacy 52px. Return `ordinals[i] === null` to render a **blank** gutter for that row (e.g. a frozen header row)
+while keeping the cell itself; `undefined` falls back to
 `offset + i + 1`.
 
-A `Column` declares the type that drives formatting, alignment, parsing on edit,
-and sort comparison:
+A `Column` declares the type that drives formatting, alignment, parsing on edit, and sort comparison:
 
 ```ts
 type Column = {
     name: string                                   // identifier + display label
-    type?: "string" | "number" | "date" | "boolean"
+    type?: "string" | "number" | "date" | "boolean" | "select"
     align?: "left" | "right" | "center"            // defaults derived from type
     width?: number
     format?: ColumnFormat                          // Intl options or a function
@@ -148,17 +141,38 @@ type Column = {
     validate?: (value: CellValue, ctx: { row: number }) => boolean | string
     sortModes?: { id: string; label: string }[]    // e.g. text vs numeric; adds a ▾ picker
     defaultSortMode?: string                       // initial mode id (defaults to sortModes[0])
+    options?: { value: CellValue; label?: string }[] // choices for type "select"
 }
+```
+
+### Select (dropdown) columns
+
+Declare `type: "select"` with `options` and the cell becomes a dropdown: the cell displays the matching option's `label`
+(or the raw value), editing opens a
+`<select>` (choosing an option commits immediately), and pasted / autofilled strings are resolved back to option values.
+Values on the wire stay plain
+`CellValue`s, so sorting/filtering on your backend is unchanged.
+
+```ts
+const columns: Column[] = [
+    {
+        name: "department",
+        type: "select",
+        options: [
+            {value: "eng", label: "Engineering"},
+            {value: "sales", label: "Sales"},
+        ],
+    },
+]
 ```
 
 ### Sort modes
 
 Some columns can be ordered more than one way — the same values may need a **text**
-sort or a **numeric** sort. Declare the choices with `Column.sortModes` and the header
-gains a small `▾` picker. The chosen mode id rides along on `SortSpec.mode`; **your
-backend decides what it means** (the grid only carries the id, staying transport-agnostic).
-Columns without `sortModes` behave exactly as before — no `mode` is sent, so the default
-is your backend's plain (text) ordering.
+sort or a **numeric** sort. Declare the choices with `Column.sortModes` and the header gains a small `▾` picker. The
+chosen mode id rides along on `SortSpec.mode`; **your backend decides what it means** (the grid only carries the id,
+staying transport-agnostic). Columns without `sortModes` behave exactly as before — no `mode` is sent, so the default is
+your backend's plain (text) ordering.
 
 ```ts
 type SortSpec = { column: string; direction: "asc" | "desc"; mode?: string }
@@ -166,8 +180,8 @@ type SortSpec = { column: string; direction: "asc" | "desc"; mode?: string }
 const columns: Column[] = [
     {
         name: "code", sortModes: [
-            { id: "text", label: "Text" },
-            { id: "numeric", label: "Numeric" },
+            {id: "text", label: "Text"},
+            {id: "numeric", label: "Numeric"},
         ], defaultSortMode: "text"
     },
 ]
@@ -177,38 +191,37 @@ const columns: Column[] = [
 
 ## Key props
 
-| prop                            | type                                     | notes                                                      |
-|---------------------------------|------------------------------------------|------------------------------------------------------------|
-| `columns`                       | `Column[]`                               | required                                                   |
-| `totalRows`                     | `number`                                 | required; kept in sync via `FetchResult.total`             |
-| `fetchRows`                     | `FetchRowsFn`                            | required                                                   |
-| `sort` / `filters` / `search`   | controlled                               | reflected in the header / passed to `fetchRows`            |
-| `readOnly`                      | `boolean`                                | disables editing (copy / select / navigate still work)     |
-| `frozenRows`                    | `number`                                 | freeze the first N rows to the top (default 0)             |
-| `frozenColumns`                 | `number`                                 | freeze the first N columns to the left (default 0)         |
-| `rowHeaderWidth`                | `number`                                 | row-number gutter width (px); auto-fit when omitted        |
-| `autoRowHeaderWidth`            | `boolean`                                | auto-fit gutter width to `totalRows` digits (default true) |
-| `density`                       | `"compact" \| "normal" \| "comfortable"` | sets row height + font size                                |
-| `rowHeight`                     | `number`                                 | overrides density height                                   |
-| `theme`                         | `"light" \| "dark" \| "system"`          | sets `data-vox-theme`                                      |
-| `labels` / `icons` / `platform` | partial overrides                        | i18n, icon set, clipboard/notify/confirm/saveFile          |
+| prop                            | type                                     | notes                                                                                                       |
+|---------------------------------|------------------------------------------|-------------------------------------------------------------------------------------------------------------|
+| `columns`                       | `Column[]`                               | required                                                                                                    |
+| `totalRows`                     | `number`                                 | required; pass `0` when unknown — the first chunk is fetched to establish the count via `FetchResult.total` |
+| `fetchRows`                     | `FetchRowsFn`                            | required                                                                                                    |
+| `sort` / `filters` / `search`   | controlled                               | reflected in the header / passed to `fetchRows`                                                             |
+| `readOnly`                      | `boolean`                                | disables editing (copy / select / navigate still work)                                                      |
+| `frozenRows`                    | `number`                                 | freeze the first N rows to the top (default 0)                                                              |
+| `frozenColumns`                 | `number`                                 | freeze the first N columns to the left (default 0)                                                          |
+| `rowHeaderWidth`                | `number`                                 | row-number gutter width (px); auto-fit when omitted                                                         |
+| `autoRowHeaderWidth`            | `boolean`                                | auto-fit gutter width to `totalRows` digits (default true)                                                  |
+| `density`                       | `"compact" \| "normal" \| "comfortable"` | sets row height + font size                                                                                 |
+| `rowHeight`                     | `number`                                 | overrides density height                                                                                    |
+| `theme`                         | `"light" \| "dark" \| "system"`          | sets `data-vox-theme`                                                                                       |
+| `labels` / `icons` / `platform` | partial overrides                        | i18n, icon set, clipboard/notify/confirm/saveFile                                                           |
 
 ### Callbacks (host events)
 
-A button or affordance is **hidden when its callback is omitted** — e.g. the sort
-button only appears when `onSortChange` is set, the filter button only when
-`onFilterButtonClick` is set, the add-column button only when `onAddColumn` is set,
-and header rename is enabled only when `onColumnRename` is set.
+A button or affordance is **hidden when its callback is omitted** — e.g. the sort button only appears when
+`onSortChange` is set, the filter button only when
+`onFilterButtonClick` is set, the add-column button only when `onAddColumn` is set, and header rename is enabled only
+when `onColumnRename` is set.
 
 `onSortChange`, `onFilterButtonClick(col, anchorRect)`, `onColumnResize`,
 `onColumnRename`, `onColumnReorder(from, to)`, `onAddColumn`, `onCellChange`,
 `onDirtyChange`, `onAppendRow`, `onInsertRow`, `onDeleteRows`, `onAutoFill`,
 `onSelectionChange`, `onSelectionStats`, `onCellKeyDown`, `onError`.
 
-Dragging a column header emits `onColumnReorder(from, to)` (with an insertion
-indicator during the drag); reflect the move by reordering `columns` — the order
-is host-controlled. The filter button shows a small count badge when a column has
-more than one active `FilterSpec`.
+Dragging a column header emits `onColumnReorder(from, to)` (with an insertion indicator during the drag); reflect the
+move by reordering `columns` — the order is host-controlled. The filter button shows a small count badge when a column
+has more than one active `FilterSpec`.
 
 ### Imperative handle (`ref`)
 
@@ -229,17 +242,27 @@ type VoxSheetHandle = {
 ```
 
 Commit flow: edits stay in a local layer (dirty tracking via `onCellChange` /
-`onDirtyChange`; the dirty tint is off by default — see Styling). The host commits
-by reading `getLocalEdits()`, resolving each
-`row` to a stable id via the `ids` it captured from `fetchRows`, persisting, then
-calling `clearLocalEdits()`.
+`onDirtyChange`; the dirty tint is off by default — see Styling). The host commits by reading `getLocalEdits()`,
+resolving each
+`row` to a stable id via the `ids` it captured from `fetchRows`, persisting, then calling `clearLocalEdits()`.
 
 ## Keyboard
 
-Arrows / Tab / Enter / Esc navigation, Home/End, PageUp/PageDown, Ctrl+Home/End,
-F2 / direct typing / Delete to edit, `Ctrl+A/C/X/V`, `Ctrl+Z/Y`, Shift+arrows /
-Shift+click to extend, Ctrl+click for multiple ranges. IME is committed on
-`compositionend`. In `readOnly` only copy / select-all / navigation are active.
+Arrows / Tab / Enter / Esc navigation (scrolls to follow, vertically and horizontally), Home/End, PageUp/PageDown,
+Ctrl+Home/End, F2 / direct typing to edit (IME direct input works — composition opens the editor with the composed
+text), **Delete clears the whole selection** (no editor), Backspace opens an empty editor, Space toggles boolean cells,
+`Ctrl+A/C/X/V` (paste uses the native paste event, so it works on Firefox too), `Ctrl+Z/Y` (and `Ctrl+Shift+Z`),
+Shift+arrows / Shift+click to extend, Ctrl+click for multiple ranges. Dragging a selection or the fill handle
+auto-scrolls at the viewport edges. In `readOnly`
+only copy / select-all / navigation are active.
+
+**Sorting:** a plain click on the header sort button sorts by that column alone (asc → desc → none); **Shift+click**
+adds the column to a multi-column sort.
+
+**Copy / paste:** copy writes raw (unformatted) values and bulk-fetches any rows not yet loaded (with a confirm above
+100 000 cells). Paste anchors at the top-left of the selection and tiles the clipboard data when the selection is an
+exact multiple of it. The context menu can also export the selection as CSV via
+`platform.saveFile`.
 
 ## Styling
 

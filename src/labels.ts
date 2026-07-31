@@ -1,15 +1,18 @@
-import type { VoxLabels } from "./types"
+import type {VoxLabels} from "./types"
 
 /** 内蔵 UI の既定文言（英語）。`labels` prop で部分上書きできる。 */
 export const DEFAULT_LABELS: VoxLabels = {
     loading: "Loading…",
     empty: "No rows",
+    error: "Failed to load rows",
+    retry: "Retry",
     contextCut: "Cut",
     contextCopy: "Copy",
     contextPaste: "Paste",
     contextInsertRowAbove: "Insert row above",
     contextInsertRowBelow: "Insert row below",
     contextDeleteRows: "Delete rows",
+    contextExportCsv: "Export selection as CSV",
     contextUndo: "Undo",
     contextRedo: "Redo",
     sortOptions: "Sort options",
@@ -18,6 +21,8 @@ export const DEFAULT_LABELS: VoxLabels = {
     confirmLargeCopyMessage: "The selection is large and copying may take a while. Continue?",
     confirmOk: "OK",
     confirmCancel: "Cancel",
+    preparingCopy: "Preparing data…",
+    selectionTooLarge: "The selection is too large for this operation",
 }
 
 export const resolveLabels = (overrides?: Partial<VoxLabels>): VoxLabels =>

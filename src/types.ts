@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, } from "react"
+import type {CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode,} from "react"
 
 /**
  * セル値。JSON シリアライズ可能な型に限定する。
@@ -7,8 +7,13 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactElement, 
  */
 export type CellValue = string | number | boolean | null
 
-export type ColumnType = "string" | "number" | "date" | "boolean"
+export type ColumnType = "string" | "number" | "date" | "boolean" | "select"
 export type ColumnAlign = "left" | "right" | "center"
+
+/**
+ * type="select" 列の選択肢。value がセルに保存される実値、label は表示名（省略時は value を表示）。
+ */
+export type SelectOption = { value: CellValue; label?: string }
 
 /** 列の表示整形。関数 > kind 別既定 の順で解決する。 */
 export type ColumnFormat =
@@ -39,6 +44,11 @@ export type Column = {
     sortModes?: SortMode[]
     /** 初期／既定の並べ替え方式 id（未指定なら sortModes[0]）。 */
     defaultSortMode?: string
+    /**
+     * type="select" のときの選択肢。編集時はドロップダウンになり、表示は一致する option の
+     * label（無ければ実値）になる。type="select" 以外では無視される。
+     */
+    options?: SelectOption[]
 }
 
 export type SortDirection = "asc" | "desc"
@@ -95,6 +105,11 @@ export type SelectionStats = {
     numericCount: number
     sum: number | null
     average: number | null
+    /**
+     * 選択範囲に未取得（キャッシュ外）のセルが含まれ、集計が読み込み済みセルのみで
+     * 計算されたことを示す。上限超過で集計を打ち切った場合も true。
+     */
+    partial?: boolean
 }
 
 export type CellEdit = { row: number; col: number; oldValue: CellValue; newValue: CellValue }
@@ -117,12 +132,15 @@ export type Icons = Partial<Record<IconName, IconRenderer>>
 export type VoxLabels = {
     loading: string
     empty: string
+    error: string
+    retry: string
     contextCut: string
     contextCopy: string
     contextPaste: string
     contextInsertRowAbove: string
     contextInsertRowBelow: string
     contextDeleteRows: string
+    contextExportCsv: string
     contextUndo: string
     contextRedo: string
     sortOptions: string
@@ -131,6 +149,8 @@ export type VoxLabels = {
     confirmLargeCopyMessage: string
     confirmOk: string
     confirmCancel: string
+    preparingCopy: string
+    selectionTooLarge: string
 }
 
 // --- プラットフォームアダプタ ---
@@ -272,6 +292,6 @@ export type VoxSheetProps = {
     onSelectionStats?: (stats: SelectionStats | null) => void
     /** 既定キー処理前にフック（preventDefault で抑止）。 */
     onCellKeyDown?: (e: ReactKeyboardEvent, ctx: CellContext) => void
-    /** 取得/コミット失敗。 */
-    onError?: (err: unknown, ctx: { phase: "fetch" | "commit" }) => void
+    /** 取得/コミット/クリップボード操作の失敗。 */
+    onError?: (err: unknown, ctx: { phase: "fetch" | "commit" | "clipboard" }) => void
 }

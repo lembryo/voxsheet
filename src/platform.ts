@@ -21,6 +21,26 @@ export type ResolvedPlatform = {
 
 const hasDom = (): boolean => typeof document !== "undefined"
 
+// --- テーマ連携 -------------------------------------------------------------
+// トースト/モーダルは document.body 直下に生成されるため .vox-sheet の CSS 変数が届かない。
+// VoxSheet が明示テーマ（light/dark）を設定した場合はここに記録し、生成する要素へ
+// data-vox-theme を付与して CSS で追従させる（null = system。メディアクエリに委ねる）。
+
+let platformTheme: "light" | "dark" | null = null
+
+/** VoxSheet の theme prop を内蔵トースト/モーダルへ伝える（内部 API）。 */
+export const setPlatformTheme = (theme: "light" | "dark" | null): void => {
+    platformTheme = theme
+    if (!hasDom()) return
+    const container = document.querySelector<HTMLElement>(".vox-toast-container")
+    if (container) applyPlatformTheme(container)
+}
+
+const applyPlatformTheme = (el: HTMLElement): void => {
+    if (platformTheme) el.setAttribute("data-vox-theme", platformTheme)
+    else el.removeAttribute("data-vox-theme")
+}
+
 // --- 既定クリップボード（navigator.clipboard） ---
 
 const defaultReadText = async (): Promise<string> => {
@@ -48,6 +68,7 @@ const ensureToastContainer = (): HTMLElement | null => {
         el.className = "vox-toast-container"
         document.body.appendChild(el)
     }
+    applyPlatformTheme(el)
     return el
 }
 
@@ -83,6 +104,7 @@ const defaultConfirm = (opts: ConfirmOptions): Promise<boolean> => {
     return new Promise<boolean>((resolve) => {
         const backdrop = document.createElement("div")
         backdrop.className = "vox-modal-backdrop"
+        applyPlatformTheme(backdrop)
 
         const modal = document.createElement("div")
         modal.className = "vox-modal"
@@ -90,9 +112,17 @@ const defaultConfirm = (opts: ConfirmOptions): Promise<boolean> => {
         modal.setAttribute("aria-modal", "true")
 
         const close = (result: boolean) => {
+            document.removeEventListener("keydown", onKeyDown)
             backdrop.remove()
             resolve(result)
         }
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                e.preventDefault()
+                close(false)
+            }
+        }
+        document.addEventListener("keydown", onKeyDown)
 
         if (opts.title) {
             const title = document.createElement("div")

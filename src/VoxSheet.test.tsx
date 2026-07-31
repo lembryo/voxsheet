@@ -46,7 +46,8 @@ describe("VoxSheet", () => {
 
         render(<VoxSheet columns={[{ name: "A" }]} totalRows={1_000_000} fetchRows={fetchRows} />)
 
-        expect(screen.getByRole("grid")).toHaveAttribute("aria-rowcount", "1000000")
+        // ヘッダ行を含む（ARIA の行数はヘッダ行 + データ行）。
+        expect(screen.getByRole("grid")).toHaveAttribute("aria-rowcount", "1000001")
     })
 
     it("renders the first rows in a frozen band when frozenRows is set", async () => {
@@ -363,7 +364,7 @@ describe("VoxSheet", () => {
         )
         // total は 1000 ではなく 0 に確定し、空状態が出る（空白行を描画しない）。
         await waitFor(() => expect(screen.getByText("NO_RESULTS")).toBeInTheDocument())
-        expect(screen.getByRole("grid")).toHaveAttribute("aria-rowcount", "0")
+        expect(screen.getByRole("grid")).toHaveAttribute("aria-rowcount", "1")
     })
 
     it("does not attach a mode or show a picker for plain columns", () => {
@@ -460,5 +461,207 @@ describe("VoxSheet", () => {
         // 固定ヘッダ行の gutter は空欄（テキストなし・セル自体は描画）。
         const gutter = band.querySelector(".vox-row-header") as HTMLElement
         expect(gutter.textContent).toBe("")
+    })
+
+    it("bootstraps from totalRows=0 by fetching the first chunk (quick-start pattern)", async () => {
+        // README のクイックスタート同様、ホストが totalRows を useState(0) で始め、
+        // FetchResult.total で同期するパターン。初回チャンクが取得されないと永久に 0 のまま。
+        const { container } = render(
+            <VoxSheet columns={[{ name: "A" }]} totalRows={0} fetchRows={makeFetchRows(1000)} />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        expect(screen.getByRole("grid")).toHaveAttribute("aria-rowcount", "1001")
+    })
+
+    it("replaces the sort on plain click and appends on shift+click", () => {
+        const onSortChange = vi.fn()
+        render(
+            <VoxSheet
+                columns={[{ name: "A" }, { name: "B" }]}
+                totalRows={0}
+                fetchRows={vi.fn().mockResolvedValue(emptyResult)}
+                sort={[{ column: "A", direction: "asc" }]}
+                onSortChange={onSortChange}
+            />,
+        )
+        // 通常クリック: B だけのソートに置換される（A が第 1 キーのままにならない）。
+        fireEvent.click(screen.getByRole("button", { name: "Sort B" }))
+        expect(onSortChange).toHaveBeenLastCalledWith([{ column: "B", direction: "asc" }])
+        // Shift+クリック: 既存ソートに追加（多列ソート）。
+        fireEvent.click(screen.getByRole("button", { name: "Sort B" }), { shiftKey: true })
+        expect(onSortChange).toHaveBeenLastCalledWith([
+            { column: "A", direction: "asc" },
+            { column: "B", direction: "asc" },
+        ])
+    })
+
+    it("clears all selected cells with Delete (no editor)", async () => {
+        const { container } = render(
+            <VoxSheet columns={[{ name: "A" }]} totalRows={1000} fetchRows={makeFetchRows(1000)} />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        const cells = screen.getAllByRole("gridcell")
+        fireEvent.mouseDown(cells[0]!)
+        fireEvent.mouseEnter(cells[1]!)
+        fireEvent.mouseUp(window)
+        fireEvent.keyDown(screen.getByRole("grid"), { key: "Delete" })
+        // 2 セルとも空になり dirty が付く。エディタは開かない。
+        await waitFor(() => {
+            expect(container.querySelectorAll(".vox-cell--dirty").length).toBe(2)
+        })
+        expect(container.querySelector(".vox-cell-input")).toBeNull()
+    })
+
+    it("edits a select column via a dropdown and commits the option value", async () => {
+        const onCellChange = vi.fn()
+        const fetchRows: FetchRowsFn = async () => ({
+            data: [["eng"]],
+            ids: [1],
+            ordinals: [1],
+            total: 1,
+        })
+        const { container } = render(
+            <VoxSheet
+                columns={[
+                    {
+                        name: "dept",
+                        type: "select",
+                        options: [
+                            { value: "eng", label: "Engineering" },
+                            { value: "sales", label: "Sales" },
+                        ],
+                    },
+                ]}
+                totalRows={1}
+                fetchRows={fetchRows}
+                onCellChange={onCellChange}
+            />,
+        )
+        // 表示は label（Engineering）になる。
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("Engineering"),
+        )
+        const cell = screen.getAllByRole("gridcell")[0] as HTMLElement
+        fireEvent.doubleClick(cell)
+        const select = container.querySelector("select.vox-cell-select") as HTMLSelectElement
+        expect(select).not.toBeNull()
+        fireEvent.change(select, { target: { value: "sales" } })
+        // 実値（"sales"）でコミットされ、表示は label（Sales）になる。
+        expect(onCellChange).toHaveBeenCalledWith(expect.objectContaining({ newValue: "sales" }))
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("Sales"),
+        )
+    })
+
+    it("shows an error overlay with retry when the initial fetch fails", async () => {
+        let fail = true
+        const fetchRows: FetchRowsFn = async ({ offset, limit }) => {
+            if (fail) throw new Error("boom")
+            const count = Math.min(limit, 100 - offset)
+            return {
+                data: Array.from({ length: count }, (_, i) => [`r${offset + i}`]),
+                ids: Array.from({ length: count }, (_, i) => offset + i + 1),
+                ordinals: Array.from({ length: count }, (_, i) => offset + i + 1),
+                total: 100,
+            }
+        }
+        const onError = vi.fn()
+        const { container } = render(
+            <VoxSheet
+                columns={[{ name: "A" }]}
+                totalRows={100}
+                fetchRows={fetchRows}
+                onError={onError}
+                labels={{ error: "LOAD_FAILED", retry: "RETRY_NOW" }}
+            />,
+        )
+        await waitFor(() => expect(screen.getByText("LOAD_FAILED")).toBeInTheDocument())
+        expect(onError).toHaveBeenCalled()
+        // 再試行で復帰する。
+        fail = false
+        fireEvent.click(screen.getByRole("button", { name: "RETRY_NOW" }))
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+    })
+
+    it("does not let a stale response poison the cache when fetchRows ignores the signal", async () => {
+        // signal を無視して遅延解決する fetchRows。ソート変更（reset）後に旧レスポンスが
+        // resolve しても、新しいキャッシュへ書き込まれないこと。
+        const resolvers: ((r: FetchResult) => void)[] = []
+        const fetchRows: FetchRowsFn = () =>
+            new Promise<FetchResult>((resolve) => {
+                resolvers.push(resolve)
+            })
+        const Harness = () => {
+            const [sort, setSort] = useState<SortSpec[]>([])
+            return (
+                <VoxSheet
+                    columns={[{ name: "A" }]}
+                    totalRows={100}
+                    fetchRows={fetchRows}
+                    sort={sort}
+                    onSortChange={setSort}
+                />
+            )
+        }
+        const { container } = render(<Harness />)
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(0))
+        // 取得中にソート変更 → reset（旧取得は abort 扱い）。
+        fireEvent.click(screen.getByRole("button", { name: "Sort A" }))
+        const stale = resolvers[0]!
+        stale({
+            data: [["STALE"]],
+            ids: [1],
+            ordinals: [1],
+            total: 100,
+        })
+        // 新クエリのレスポンスを返す。
+        await waitFor(() => expect(resolvers.length).toBeGreaterThan(1))
+        resolvers[resolvers.length - 1]!({
+            data: [["FRESH"]],
+            ids: [1],
+            ordinals: [1],
+            total: 100,
+        })
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("FRESH"),
+        )
+        expect(container.querySelector(".vox-body")?.textContent).not.toContain("STALE")
+    })
+
+    it("discards local edits when the controlled query (sort) changes", async () => {
+        const onDirtyChange = vi.fn()
+        const Harness = () => {
+            const [sort, setSort] = useState<SortSpec[]>([])
+            return (
+                <VoxSheet
+                    columns={[{ name: "A" }]}
+                    totalRows={1000}
+                    fetchRows={makeFetchRows(1000)}
+                    sort={sort}
+                    onSortChange={setSort}
+                    onDirtyChange={onDirtyChange}
+                />
+            )
+        }
+        const { container } = render(<Harness />)
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        const cell = screen.getAllByRole("gridcell")[0] as HTMLElement
+        fireEvent.doubleClick(cell)
+        const input = container.querySelector(".vox-cell-input") as HTMLInputElement
+        fireEvent.change(input, { target: { value: "edited" } })
+        fireEvent.blur(input)
+        await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true))
+        // ソート変更 → 表示行 index が別レコードを指すため、ローカル編集は破棄される。
+        fireEvent.click(screen.getByRole("button", { name: "Sort A" }))
+        await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false))
+        await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).toBeNull())
     })
 })
