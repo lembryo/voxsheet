@@ -1,4 +1,4 @@
-import type { VoxLabels } from "./types"
+import type {VoxLabels} from "./types"
 
 /** 内蔵 UI の既定文言（英語）。`labels` prop で部分上書きできる。 */
 export const DEFAULT_LABELS: VoxLabels = {

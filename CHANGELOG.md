@@ -5,130 +5,108 @@
 ### Minor Changes
 
 - **Select (dropdown) columns.** A column can declare `type: "select"` with
-  `options: { value, label? }[]`. Cells display the matching option's label, the
-  editor becomes a dropdown (choosing an option commits immediately), and paste /
-  autofill resolve raw strings back to option values. Fully additive — existing
+  `options: { value, label? }[]`. Cells display the matching option's label, the editor becomes a dropdown (choosing an
+  option commits immediately), and paste / autofill resolve raw strings back to option values. Fully additive — existing
   column types are unchanged.
-- **Bootstraps from `totalRows={0}`.** The grid now fetches the first chunk even
-  when the total is unknown (or `0`) so `FetchResult.total` can establish the real
-  count. The README quick-start pattern (`useState(0)` synced from responses) now
-  works without workarounds.
-- **Local edits are discarded when the query changes.** Edits are positional
-  (display-row indexed); when `sort` / `filters` / `search` / `columns` /
-  `queryKey` change, the same index points at a different record, so keeping the
-  buffer risked committing edits to the wrong rows. The grid now clears edits and
-  undo history on invalidation (`onDirtyChange(false)` fires); hosts that want to
-  protect unsaved edits should confirm before applying query changes (see demo).
-- **Copy / export cover unfetched rows.** Copying a selection that spans rows not
-  in the cache now bulk-fetches the missing ranges first (2 000-row chunks)
-  instead of silently emitting empty cells. Copies above 100 000 cells ask for
-  confirmation via `platform.confirm`; a hard cap (1 000 000 cells) still applies.
-  A new context-menu item exports the selection as CSV via `platform.saveFile`.
-- **Copy writes raw values.** Clipboard output now serialises raw cell values
-  instead of formatted text, so copying a currency-formatted number and pasting it
-  back no longer turns it into a string.
-- **Autofill in all four directions + fill-to-end.** The fill handle now fills
-  up / left / right as well as down (pattern repeats), and double-clicking the
-  handle emits `onAutoFill({ ..., toEnd: true })` for host-driven fill-to-end.
-- **Excel-style paste.** Paste anchors at the top-left of the active selection,
-  tiles the clipboard data when the selection is an exact multiple of it
-  (paste-expand), selects the pasted range, and is size-guarded. Pasting uses the
+- **Bootstraps from `totalRows={0}`.** The grid now fetches the first chunk even when the total is unknown (or `0`) so
+  `FetchResult.total` can establish the real count. The README quick-start pattern (`useState(0)` synced from responses)
+  now works without workarounds.
+- **Local edits are discarded when the query changes.** Edits are positional (display-row indexed); when `sort` /
+  `filters` / `search` / `columns` /
+  `queryKey` change, the same index points at a different record, so keeping the buffer risked committing edits to the
+  wrong rows. The grid now clears edits and undo history on invalidation (`onDirtyChange(false)` fires); hosts that want
+  to protect unsaved edits should confirm before applying query changes (see demo).
+- **Copy / export cover unfetched rows.** Copying a selection that spans rows not in the cache now bulk-fetches the
+  missing ranges first (2 000-row chunks)
+  instead of silently emitting empty cells. Copies above 100 000 cells ask for confirmation via `platform.confirm`; a
+  hard cap (1 000 000 cells) still applies. A new context-menu item exports the selection as CSV via
+  `platform.saveFile`.
+- **Copy writes raw values.** Clipboard output now serialises raw cell values instead of formatted text, so copying a
+  currency-formatted number and pasting it back no longer turns it into a string.
+- **Autofill in all four directions + fill-to-end.** The fill handle now fills up / left / right as well as down
+  (pattern repeats), and double-clicking the handle emits `onAutoFill({ ..., toEnd: true })` for host-driven
+  fill-to-end.
+- **Excel-style paste.** Paste anchors at the top-left of the active selection, tiles the clipboard data when the
+  selection is an exact multiple of it (paste-expand), selects the pasted range, and is size-guarded. Pasting uses the
   native `paste` event, which also fixes paste on Firefox (no `readText`).
-- **Sort: click replaces, Shift+click appends.** A plain header-sort click now
-  sorts by that column alone (asc → desc → none); Shift+click builds multi-column
-  sorts. Previously every click appended, silently creating multi-sorts.
-- **Delete clears the selection.** The Delete key clears every editable cell in
-  the selection (string → `""`, others → `null`) without opening an editor;
-  Backspace still opens an empty editor on the active cell. Cut uses the same
+- **Sort: click replaces, Shift+click appends.** A plain header-sort click now sorts by that column alone (asc → desc →
+  none); Shift+click builds multi-column sorts. Previously every click appended, silently creating multi-sorts.
+- **Delete clears the selection.** The Delete key clears every editable cell in the selection (string → `""`, others →
+  `null`) without opening an editor; Backspace still opens an empty editor on the active cell. Cut uses the same
   per-type empty values.
-- **Type-specific editors.** `boolean` columns edit via a true/false dropdown and
-  toggle with the Space key; `date` columns use a native date input; `number`
+- **Type-specific editors.** `boolean` columns edit via a true/false dropdown and toggle with the Space key; `date`
+  columns use a native date input; `number`
   columns get a decimal input mode.
-- **IME direct input.** Starting Japanese (or any IME) composition directly on a
-  cell now opens the editor with the composed text, via an internal focus-holder
-  textarea that shows the composition over the active cell.
-- **Error overlay with retry.** A failed initial load now shows a built-in error
-  overlay with a Retry button (labels `error` / `retry`) instead of a blank grid;
+- **IME direct input.** Starting Japanese (or any IME) composition directly on a cell now opens the editor with the
+  composed text, via an internal focus-holder textarea that shows the composition over the active cell.
+- **Error overlay with retry.** A failed initial load now shows a built-in error overlay with a Retry button (labels
+  `error` / `retry`) instead of a blank grid;
   `onError` still fires.
-- **Selection stats honour unfetched rows.** Stats are computed over loaded cells
-  only and `SelectionStats.partial` is set when the selection includes rows not in
-  the cache (previously unfetched cells silently skewed sums/averages).
+- **Selection stats honour unfetched rows.** Stats are computed over loaded cells only and `SelectionStats.partial` is
+  set when the selection includes rows not in the cache (previously unfetched cells silently skewed sums/averages).
 - **Robustness / correctness fixes.** Stale responses from `fetchRows`
-  implementations that ignore `AbortSignal` can no longer poison the cache after
-  an invalidation; `queryKey` is compared by serialised content (an inline object
-  literal no longer causes infinite refetching); the chunk cache is LRU-bounded
-  (64 chunks) so scrolling through millions of rows no longer grows memory
-  unboundedly; keyboard navigation follows horizontally (and respects frozen
-  columns); Home/End/PageUp/PageDown/Enter now work in `readOnly`; drag-selection
-  and fill auto-scroll at viewport edges; right-click selects the cell under the
-  cursor before opening the context menu (which is now keyboard-navigable, closes
-  on Escape, clamps to the viewport, and offers Copy/CSV-export in `readOnly`);
-  the wheel works over the header and frozen band; frozen-column selection /
-  search backgrounds are opaque again; selection outlines clamp correctly across
-  the frozen band; the built-in confirm modal and toasts follow dark mode;
-  `Intl` formatters are cached; scrolling re-renders only when the visible row
-  range changes; ARIA row indices include the header row, `role="row"` is set on
-  body rows, and `aria-activedescendant` tracks the active cell.
+  implementations that ignore `AbortSignal` can no longer poison the cache after an invalidation; `queryKey` is compared
+  by serialised content (an inline object literal no longer causes infinite refetching); the chunk cache is LRU-bounded
+  (64 chunks) so scrolling through millions of rows no longer grows memory unboundedly; keyboard navigation follows
+  horizontally (and respects frozen columns); Home/End/PageUp/PageDown/Enter now work in `readOnly`; drag-selection and
+  fill auto-scroll at viewport edges; right-click selects the cell under the cursor before opening the context menu
+  (which is now keyboard-navigable, closes on Escape, clamps to the viewport, and offers Copy/CSV-export in `readOnly`);
+  the wheel works over the header and frozen band; frozen-column selection / search backgrounds are opaque again;
+  selection outlines clamp correctly across the frozen band; the built-in confirm modal and toasts follow dark mode;
+  `Intl` formatters are cached; scrolling re-renders only when the visible row range changes; ARIA row indices include
+  the header row, `role="row"` is set on body rows, and `aria-activedescendant` tracks the active cell.
 
 ## 1.2.0
 
 ### Minor Changes
 
-- **Auto-fitting row-number gutter.** The left row-number column width now auto-fits
-  to the largest displayable row number (derived from `totalRows`) instead of a fixed
-  52px, so large counts such as `"1,000,000"` or `"100,000,000"` are no longer clipped.
-  The computed width is the single source used everywhere it matters — the top-left
-  corner, each row-number cell, the column X-offset origin, the horizontal scroll
-  width, the `frozenColumns` sticky offset, and the `--vox-row-header-width` CSS
-  variable — so widening it never misaligns headers and body cells. Two new props:
+- **Auto-fitting row-number gutter.** The left row-number column width now auto-fits to the largest displayable row
+  number (derived from `totalRows`) instead of a fixed 52px, so large counts such as `"1,000,000"` or `"100,000,000"`
+  are no longer clipped. The computed width is the single source used everywhere it matters — the top-left corner, each
+  row-number cell, the column X-offset origin, the horizontal scroll width, the `frozenColumns` sticky offset, and the
+  `--vox-row-header-width` CSS variable — so widening it never misaligns headers and body cells. Two new props:
   `rowHeaderWidth` (explicit width, wins over auto) and `autoRowHeaderWidth` (default
-  `true`; set `false` for the legacy fixed 52px). The width is clamped to 52–120px and
-  recomputed when `totalRows` changes.
-- **Blank gutter for chosen rows.** `FetchResult.ordinals[i]` now accepts `null` to
-  render a **blank** row-number gutter for that row (the cell, borders, and height are
-  kept — only the text is emptied). This lets a host blank the gutter of a frozen
-  header row while numbering the data rows from 1. `undefined` keeps the previous
-  `offset + i + 1` fallback, so the two are distinguished and existing callers are
-  unaffected.
-- **Edited-cell highlight off by default.** Editing or pasting no longer tints cells
-  yellow: the dirty (uncommitted edit) background now defaults to `transparent`, so the
-  cell keeps its normal color. The highlight stays fully configurable — override
+  `true`; set `false` for the legacy fixed 52px). The width is clamped to 52–120px and recomputed when `totalRows`
+  changes.
+- **Blank gutter for chosen rows.** `FetchResult.ordinals[i]` now accepts `null` to render a **blank** row-number gutter
+  for that row (the cell, borders, and height are kept — only the text is emptied). This lets a host blank the gutter of
+  a frozen header row while numbering the data rows from 1. `undefined` keeps the previous
+  `offset + i + 1` fallback, so the two are distinguished and existing callers are unaffected.
+- **Edited-cell highlight off by default.** Editing or pasting no longer tints cells yellow: the dirty (uncommitted
+  edit) background now defaults to `transparent`, so the cell keeps its normal color. The highlight stays fully
+  configurable — override
   `--vox-color-dirty-bg` (per theme) to re-enable it (recommended light
-  `rgba(212, 167, 44, 0.18)`, dark `rgba(187, 128, 9, 0.25)`). The dirty layer now sits
-  beneath the selection / frozen-column / search backgrounds, so the transparent default
-  never breaks them and an enabled highlight only tints plain cells. Dirty tracking
-  itself (the `--dirty` class, `onDirtyChange`, `getLocalEdits`) is unchanged.
+  `rgba(212, 167, 44, 0.18)`, dark `rgba(187, 128, 9, 0.25)`). The dirty layer now sits beneath the selection /
+  frozen-column / search backgrounds, so the transparent default never breaks them and an enabled highlight only tints
+  plain cells. Dirty tracking itself (the `--dirty` class, `onDirtyChange`, `getLocalEdits`) is unchanged.
 
 ## 1.1.0
 
 ### Minor Changes
 
-- **Row & column freezing.** `frozenRows` renders the first N rows in a fixed band
-  above the scrolling body (only horizontal scroll syncs); the body covers rows
-  `[frozenRows, total)` so frozen rows are never duplicated, and the leading
-  chunk(s) covering them are always fetched. `frozenColumns` freezes the first N
-  columns to the left with sticky positioning during horizontal scroll. The two
+- **Row & column freezing.** `frozenRows` renders the first N rows in a fixed band above the scrolling body (only
+  horizontal scroll syncs); the body covers rows
+  `[frozenRows, total)` so frozen rows are never duplicated, and the leading chunk (s) covering them are always fetched.
+  `frozenColumns` freezes the first N columns to the left with sticky positioning during horizontal scroll. The two
   compose (the top-left intersection stays pinned in both directions).
 - **Per-column sort modes.** A `Column` can declare `sortModes` (`{ id, label }[]`)
-  and an optional `defaultSortMode`; the header shows a `▾` picker so the user can
-  choose *how* a column is ordered (e.g. text vs numeric). The chosen id rides on
-  `SortSpec.mode`, which the host translates on the backend — the grid carries the
-  id and holds no comparison rules. Columns without `sortModes` are unchanged (no
+  and an optional `defaultSortMode`; the header shows a `▾` picker so the user can choose *how* a column is ordered
+  (e.g. text vs numeric). The chosen id rides on
+  `SortSpec.mode`, which the host translates on the backend — the grid carries the id and holds no comparison rules.
+  Columns without `sortModes` are unchanged (no
   `mode` sent), so this is fully backward compatible.
 - **Column drag-and-drop reordering** via a new `onColumnReorder(from, to)`
-  callback. Dragging a column header shows an insertion indicator and emits the
-  move; the column order stays host-controlled (reflect it by reordering
+  callback. Dragging a column header shows an insertion indicator and emits the move; the column order stays
+  host-controlled (reflect it by reordering
   `columns`). Omitting the callback disables header dragging.
-- **Filter-count badge.** The header filter button shows a count badge when a
-  column has more than one active `FilterSpec`, so multi-condition filters are
-  visible at a glance.
-- **Loading & empty-state fixes.** The loading overlay now appears during any
-  refetch that cleared the rows (e.g. sort/filter), not only on first load; and a
-  query that returns `total: 0` now shows the empty state instead of blank rows.
+- **Filter-count badge.** The header filter button shows a count badge when a column has more than one active
+  `FilterSpec`, so multi-condition filters are visible at a glance.
+- **Loading & empty-state fixes.** The loading overlay now appears during any refetch that cleared the rows (e.g.
+  sort/filter), not only on first load; and a query that returns `total: 0` now shows the empty state instead of blank
+  rows.
 
 ## 1.0.0
 
-- Initial public release: DOM-based virtual scrolling for millions of rows,
-  Excel-like range selection / editing / autofill / clipboard / column resize,
-  host-controlled (server-driven) sort / filter / search, imperative handle,
+- Initial public release: DOM-based virtual scrolling for millions of rows, Excel-like range selection / editing /
+  autofill / clipboard / column resize, host-controlled (server-driven) sort / filter / search, imperative handle,
   `platform` adapter, icons, themes, and i18n.

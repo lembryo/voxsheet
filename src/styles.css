@@ -479,14 +479,13 @@
     padding: 10px 14px;
     border-radius: 6px;
     color: #fff;
-    font-family:
-        system-ui,
-        -apple-system,
-        "Segoe UI",
-        Roboto,
-        Helvetica,
-        Arial,
-        sans-serif;
+    font-family: system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
     font-size: 13px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
@@ -526,14 +525,13 @@
     color: #1f2328;
     border-radius: 8px;
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.3);
-    font-family:
-        system-ui,
-        -apple-system,
-        "Segoe UI",
-        Roboto,
-        Helvetica,
-        Arial,
-        sans-serif;
+    font-family: system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
 }
 
 .vox-modal-title {

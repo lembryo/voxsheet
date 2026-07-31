@@ -1,44 +1,44 @@
 <!doctype html>
 <html lang="ja">
 <head>
-    <meta charset="utf-8" />
-    <meta content="width=device-width, initial-scale=1" name="viewport" />
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1" name="viewport"/>
     <title>ライブデモ — voxsheet React スプレッドシート（10万行を仮想スクロール）| @lembryo/voxsheet</title>
     <meta
         content="@lembryo/voxsheet のライブデモ。10万行をブラウザ内の決定論データソースで仮想スクロール表示し、Excel 風のセル選択・編集・オートフィル・ソート／フィルタ／検索をその場で試せます。ビルド不要・インストール不要。"
-        name="description" />
+        name="description"/>
     <meta
         content="voxsheet demo, React スプレッドシート デモ, 仮想スクロール, data grid demo, virtual scroll, ライブデモ"
-        name="keywords" />
-    <meta content="index, follow, max-image-preview:large" name="robots" />
-    <meta content="#06c755" name="theme-color" />
+        name="keywords"/>
+    <meta content="index, follow, max-image-preview:large" name="robots"/>
+    <meta content="#06c755" name="theme-color"/>
 
-    <link href="https://lembryo.github.io/voxsheet/demo/" rel="canonical" />
+    <link href="https://lembryo.github.io/voxsheet/demo/" rel="canonical"/>
 
-    <meta content="website" property="og:type" />
-    <meta content="@lembryo/voxsheet" property="og:site_name" />
-    <meta content="ja_JP" property="og:locale" />
-    <meta content="ライブデモ — voxsheet React スプレッドシート（10万行を仮想スクロール）" property="og:title" />
+    <meta content="website" property="og:type"/>
+    <meta content="@lembryo/voxsheet" property="og:site_name"/>
+    <meta content="ja_JP" property="og:locale"/>
+    <meta content="ライブデモ — voxsheet React スプレッドシート（10万行を仮想スクロール）" property="og:title"/>
     <meta
         content="10万行をブラウザ内で仮想スクロール表示。Excel 風のセル選択・編集・オートフィル・ソート／フィルタ／検索をその場で試せます。"
-        property="og:description" />
-    <meta content="https://lembryo.github.io/voxsheet/demo/" property="og:url" />
-    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" property="og:image" />
-    <meta content="image/jpeg" property="og:image:type" />
-    <meta content="1200" property="og:image:width" />
-    <meta content="630" property="og:image:height" />
+        property="og:description"/>
+    <meta content="https://lembryo.github.io/voxsheet/demo/" property="og:url"/>
+    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" property="og:image"/>
+    <meta content="image/jpeg" property="og:image:type"/>
+    <meta content="1200" property="og:image:width"/>
+    <meta content="630" property="og:image:height"/>
     <meta content="@lembryo/voxsheet — 仮想スクロール対応の React スプレッドシート／データグリッド"
-          property="og:image:alt" />
-    <meta content="summary_large_image" name="twitter:card" />
-    <meta content="ライブデモ — voxsheet React スプレッドシート" name="twitter:title" />
+          property="og:image:alt"/>
+    <meta content="summary_large_image" name="twitter:card"/>
+    <meta content="ライブデモ — voxsheet React スプレッドシート" name="twitter:title"/>
     <meta content="10万行をブラウザ内で仮想スクロール表示。Excel 風の編集・オートフィル・ソート／フィルタ／検索を体験。"
-          name="twitter:description" />
-    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" name="twitter:image" />
+          name="twitter:description"/>
+    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" name="twitter:image"/>
 
-    <link href="../favicon.png" rel="icon" type="image/png" />
+    <link href="../favicon.png" rel="icon" type="image/png"/>
 
     <!-- 公開済みパッケージの CSS（unpkg から直接） -->
-    <link href="https://unpkg.com/@lembryo/voxsheet@1.3.0/dist/voxsheet.css" rel="stylesheet" />
+    <link href="https://unpkg.com/@lembryo/voxsheet@1.3.0/dist/voxsheet.css" rel="stylesheet"/>
 
     <!-- React / voxsheet / htm を ESM で解決（ビルド不要） -->
     <script type="importmap">
@@ -359,9 +359,9 @@
 <div id="root"></div>
 
 <script type="module">
-    import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-    import { createRoot } from 'react-dom/client';
-    import { VoxSheet } from '@lembryo/voxsheet';
+    import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+    import {createRoot} from 'react-dom/client';
+    import {VoxSheet} from '@lembryo/voxsheet';
     import htm from 'htm';
 
     const html = htm.bind(React.createElement);
@@ -376,16 +376,16 @@
     const MAX_LIMIT = 5000;
 
     const COLUMNS = [
-        { name: 'id', type: 'number' },
-        { name: 'name', type: 'string' },
-        { name: 'email', type: 'string' },
-        { name: 'department', type: 'string' },
-        { name: 'country', type: 'string' },
-        { name: 'salary', type: 'number' },
-        { name: 'age', type: 'number' },
-        { name: 'score', type: 'number' },
-        { name: 'active', type: 'boolean' },
-        { name: 'joinedAt', type: 'date' },
+        {name: 'id', type: 'number'},
+        {name: 'name', type: 'string'},
+        {name: 'email', type: 'string'},
+        {name: 'department', type: 'string'},
+        {name: 'country', type: 'string'},
+        {name: 'salary', type: 'number'},
+        {name: 'age', type: 'number'},
+        {name: 'score', type: 'number'},
+        {name: 'active', type: 'boolean'},
+        {name: 'joinedAt', type: 'date'},
     ];
     const COLUMN_INDEX = new Map(COLUMNS.map((c, i) => [c.name, i]));
     const STRING_COLUMN_INDICES = COLUMNS.reduce((acc, c, i) => {
@@ -557,7 +557,7 @@
                 }
                 if (!hit) continue;
             }
-            matched.push({ index: i, row });
+            matched.push({index: i, row});
         }
         if (sorts.length) {
             matched.sort((a, b) => {
@@ -584,13 +584,13 @@
         const filters = (params.filters || [])
             .map((spec) => {
                 const index = COLUMN_INDEX.get(spec.column);
-                return index === undefined ? null : { index, type: COLUMNS[index].type, spec };
+                return index === undefined ? null : {index, type: COLUMNS[index].type, spec};
             })
             .filter(Boolean);
         const sorts = (params.sort || [])
             .map((spec) => {
                 const index = COLUMN_INDEX.get(spec.column);
-                return index === undefined ? null : { index, dir: spec.direction === 'desc' ? -1 : 1, mode: spec.mode };
+                return index === undefined ? null : {index, dir: spec.direction === 'desc' ? -1 : 1, mode: spec.mode};
             })
             .filter(Boolean);
         const search = params.search && params.search.trim() ? params.search.trim().toLowerCase() : '';
@@ -618,7 +618,7 @@
                 ids.push(i + 1);
                 ordinals.push(i + 1);
             }
-            return { data, ids, ordinals, total: TOTAL_ROWS };
+            return {data, ids, ordinals, total: TOTAL_ROWS};
         }
 
         // 本体の並び順（並べ替え/フィルタ済み・固定行を除外）を決める。
@@ -662,7 +662,7 @@
             ids.push(id);
             ordinals.push(pos + 1);
         }
-        return { data, ids, ordinals, total };
+        return {data, ids, ordinals, total};
     };
 
     const applyUpdates = (updates) => {
@@ -692,7 +692,7 @@
                 return {
                     name: c.name,
                     type: 'select',
-                    options: DEPARTMENTS.map((v) => ({ value: v })),
+                    options: DEPARTMENTS.map((v) => ({value: v})),
                 };
             if (c.name === 'salary')
                 return {
@@ -700,13 +700,13 @@
                     type: 'number',
                     format: {
                         kind: 'number',
-                        options: { style: 'currency', currency: 'USD', maximumFractionDigits: 0 },
+                        options: {style: 'currency', currency: 'USD', maximumFractionDigits: 0},
                     },
                     // 並べ替え方式の選択例（▾）。既定はテキスト順（"100000" < "40000"）、
                     // 数値順に切り替えると本来の大小で並ぶ。比較はデータソース側が解釈する。
                     sortModes: [
-                        { id: 'text', label: t.sortText },
-                        { id: 'numeric', label: t.sortNumeric },
+                        {id: 'text', label: t.sortText},
+                        {id: 'numeric', label: t.sortNumeric},
                     ],
                     defaultSortMode: 'text',
                 };
@@ -714,9 +714,9 @@
                 return {
                     name: c.name,
                     type: 'number',
-                    format: { kind: 'number', options: { minimumFractionDigits: 2, maximumFractionDigits: 2 } },
+                    format: {kind: 'number', options: {minimumFractionDigits: 2, maximumFractionDigits: 2}},
                 };
-            return { name: c.name, type: c.type };
+            return {name: c.name, type: c.type};
         });
 
     const OPERATORS_BY_TYPE = {
@@ -844,7 +844,7 @@
     // =====================================================================
     // フィルタポップオーバー
     // =====================================================================
-    const FilterPopover = ({ column, anchor, current, onApply, onClose, t }) => {
+    const FilterPopover = ({column, anchor, current, onApply, onClose, t}) => {
         const ops = OPERATORS_BY_TYPE[column.type] || OPERATORS_BY_TYPE.string;
         const [operator, setOperator] = useState(current?.operator ?? ops[0]);
         const [value, setValue] = useState(current?.value != null ? String(current.value) : '');
@@ -854,10 +854,10 @@
             let v = needsValue ? value : undefined;
             if (needsValue && column.type === 'number') v = Number(value);
             if (needsValue && column.type === 'boolean') v = value === 'true';
-            onApply({ column: column.name, operator, value: v });
+            onApply({column: column.name, operator, value: v});
         };
 
-        const style = { left: Math.min(anchor.left, window.innerWidth - 260) + 'px', top: anchor.bottom + 4 + 'px' };
+        const style = {left: Math.min(anchor.left, window.innerWidth - 260) + 'px', top: anchor.bottom + 4 + 'px'};
         return html`
             <div className="demo-pop" style=${style}>
                 <h4>${t.filterTitle(column.name)}</h4>
@@ -933,7 +933,7 @@
         const fetchRows = useCallback((query) => {
             setLastQuery(query);
             // グリッドの Query に、ホスト独自の pinnedIds（固定ヘッダ行）を相乗りさせる。
-            const res = queryRows({ ...query, pinnedIds });
+            const res = queryRows({...query, pinnedIds});
             if (typeof res.total === 'number') setTotal(res.total);
             res.ids.forEach((id, i) => idMapRef.current.set(query.offset + i, id));
             // queryRows は正準の列順で返すため、列 D&D 後は現在の列順へ各行を並べ替える。
@@ -961,7 +961,7 @@
             const edits = sheet.getLocalEdits();
             if (edits.length === 0) return;
             const updates = edits
-                .map((e) => ({ id: idMapRef.current.get(e.row), column: columns[e.col]?.name, value: e.newValue }))
+                .map((e) => ({id: idMapRef.current.get(e.row), column: columns[e.col]?.name, value: e.newValue}))
                 .filter((u) => u.id != null && !!u.column);
             const applied = applyUpdates(updates);
             sheet.clearLocalEdits();
@@ -990,7 +990,7 @@
                 sort,
                 filters,
                 search: search || undefined,
-                lastFetch: lastQuery ? { offset: lastQuery.offset, limit: lastQuery.limit } : null,
+                lastFetch: lastQuery ? {offset: lastQuery.offset, limit: lastQuery.limit} : null,
             }, null, 2),
             [sort, filters, search, lastQuery],
         );
@@ -1024,7 +1024,7 @@
                             }}>EN</a>
                         </div>
                         <input className="demo-search" type="search" placeholder=${t.searchPh}
-                               value=${search} onChange=${(e) => setSearch(e.target.value)} />
+                               value=${search} onChange=${(e) => setSearch(e.target.value)}/>
                         <select value=${theme} onChange=${(e) => setTheme(e.target.value)}>
                             <option value="system">${t.themeAuto}</option>
                             <option value="light">${t.themeLight}</option>
@@ -1043,12 +1043,12 @@
                         </select>
                         <label className="demo-check" title=${t.pinHeaderHint}>
                             <input type="checkbox" checked=${pinHeader}
-                                   onChange=${(e) => setPinHeader(e.target.checked)} />
+                                   onChange=${(e) => setPinHeader(e.target.checked)}/>
                             ${t.pinHeader}
                         </label>
                         <label className="demo-check">
                             <input type="checkbox" checked=${readOnly}
-                                   onChange=${(e) => setReadOnly(e.target.checked)} />
+                                   onChange=${(e) => setReadOnly(e.target.checked)}/>
                             ${t.readOnly}
                         </label>
                         <button className="demo-btn" onClick=${() => {
@@ -1085,12 +1085,12 @@
                                 filters=${filters}
                                 search=${search || undefined}
                                 onSortChange=${setSort}
-                                onFilterButtonClick=${(col, anchor) => setPop({ col, anchor })}
+                                onFilterButtonClick=${(col, anchor) => setPop({col, anchor})}
                                 onColumnReorder=${handleColumnReorder}
                                 onColumnResize=${() => undefined}
                                 onDirtyChange=${setDirty}
                                 onSelectionStats=${setStats}
-                                style=${{ height: '100%' }}
+                                style=${{height: '100%'}}
                             />`}
                     </main>
 
@@ -1106,7 +1106,7 @@
                                     <li>${t.statNumeric}: ${stats.numericCount.toLocaleString()}</li>
                                     <li>${t.statSum}: ${stats.sum != null ? stats.sum.toLocaleString() : '—'}</li>
                                     <li>${t.statAvg}:
-                                        ${stats.average != null ? stats.average.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                                        ${stats.average != null ? stats.average.toLocaleString(undefined, {maximumFractionDigits: 2}) : '—'}
                                     </li>
                                 </ul>`
                             : html`<p className="demo-note">${t.selectHint}</p>`}
@@ -1136,7 +1136,7 @@
     };
 
     createRoot(document.getElementById('root')).render(html`
-        <${App} />`);
+        <${App}/>`);
 </script>
 </body>
 </html>
