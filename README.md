@@ -140,7 +140,7 @@ and sort comparison:
 ```ts
 type Column = {
     name: string                                   // identifier + display label
-    type?: "string" | "number" | "date" | "boolean"
+    type?: "string" | "number" | "date" | "boolean" | "select"
     align?: "left" | "right" | "center"            // defaults derived from type
     width?: number
     format?: ColumnFormat                          // Intl options or a function
@@ -148,7 +148,29 @@ type Column = {
     validate?: (value: CellValue, ctx: { row: number }) => boolean | string
     sortModes?: { id: string; label: string }[]    // e.g. text vs numeric; adds a ▾ picker
     defaultSortMode?: string                       // initial mode id (defaults to sortModes[0])
+    options?: { value: CellValue; label?: string }[] // choices for type "select"
 }
+```
+
+### Select (dropdown) columns
+
+Declare `type: "select"` with `options` and the cell becomes a dropdown: the cell
+displays the matching option's `label` (or the raw value), editing opens a
+`<select>` (choosing an option commits immediately), and pasted / autofilled
+strings are resolved back to option values. Values on the wire stay plain
+`CellValue`s, so sorting/filtering on your backend is unchanged.
+
+```ts
+const columns: Column[] = [
+    {
+        name: "department",
+        type: "select",
+        options: [
+            { value: "eng", label: "Engineering" },
+            { value: "sales", label: "Sales" },
+        ],
+    },
+]
 ```
 
 ### Sort modes
@@ -236,10 +258,24 @@ calling `clearLocalEdits()`.
 
 ## Keyboard
 
-Arrows / Tab / Enter / Esc navigation, Home/End, PageUp/PageDown, Ctrl+Home/End,
-F2 / direct typing / Delete to edit, `Ctrl+A/C/X/V`, `Ctrl+Z/Y`, Shift+arrows /
-Shift+click to extend, Ctrl+click for multiple ranges. IME is committed on
-`compositionend`. In `readOnly` only copy / select-all / navigation are active.
+Arrows / Tab / Enter / Esc navigation (scrolls to follow, vertically and
+horizontally), Home/End, PageUp/PageDown, Ctrl+Home/End, F2 / direct typing to
+edit (IME direct input works — composition opens the editor with the composed
+text), **Delete clears the whole selection** (no editor), Backspace opens an
+empty editor, Space toggles boolean cells, `Ctrl+A/C/X/V` (paste uses the native
+paste event, so it works on Firefox too), `Ctrl+Z/Y` (and `Ctrl+Shift+Z`),
+Shift+arrows / Shift+click to extend, Ctrl+click for multiple ranges. Dragging a
+selection or the fill handle auto-scrolls at the viewport edges. In `readOnly`
+only copy / select-all / navigation are active.
+
+**Sorting:** a plain click on the header sort button sorts by that column alone
+(asc → desc → none); **Shift+click** adds the column to a multi-column sort.
+
+**Copy / paste:** copy writes raw (unformatted) values and bulk-fetches any rows
+not yet loaded (with a confirm above 100 000 cells). Paste anchors at the
+top-left of the selection and tiles the clipboard data when the selection is an
+exact multiple of it. The context menu can also export the selection as CSV via
+`platform.saveFile`.
 
 ## Styling
 

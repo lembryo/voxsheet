@@ -1,28 +1,34 @@
 import type { Rect } from "./range"
 
-/** TSV の 1 セルをエスケープする（タブ/改行/引用符を含む場合はダブルクオートで囲む）。 */
-const escapeCell = (text: string): string => {
-    if (/[\t\n\r"]/.test(text)) {
+/** 1 セルをエスケープする（区切り文字/改行/引用符を含む場合はダブルクオートで囲む）。 */
+const escapeCell = (text: string, delimiter: string): string => {
+    if (text.includes(delimiter) || /[\n\r"]/.test(text)) {
         return `"${text.replace(/"/g, '""')}"`
     }
     return text
 }
 
 /**
- * 選択レンジ群から TSV（Excel 互換タブ区切り）テキストを生成する。
+ * 選択レンジ群から区切りテキスト（TSV/CSV）を生成する。
  * - 複数レンジで行範囲が一致 → 列方向に連結
  * - 列範囲が一致 → 行方向に連結
  * - それ以外 → アクティブレンジ（末尾）のみ
  */
-export const buildTsv = (rects: Rect[], getValue: (row: number, col: number) => string): string => {
+const buildDelimited = (
+    rects: Rect[],
+    getValue: (row: number, col: number) => string,
+    delimiter: string,
+): string => {
     if (rects.length === 0) return ""
 
     const rectToLines = (rect: Rect): string[] => {
         const lines: string[] = []
         for (let r = rect.r1; r <= rect.r2; r++) {
             const cells: string[] = []
-            for (let c = rect.c1; c <= rect.c2; c++) cells.push(escapeCell(getValue(r, c)))
-            lines.push(cells.join("\t"))
+            for (let c = rect.c1; c <= rect.c2; c++) {
+                cells.push(escapeCell(getValue(r, c), delimiter))
+            }
+            lines.push(cells.join(delimiter))
         }
         return lines
     }
@@ -36,9 +42,11 @@ export const buildTsv = (rects: Rect[], getValue: (row: number, col: number) => 
             for (let r = first.r1; r <= first.r2; r++) {
                 const cells: string[] = []
                 for (const rect of sorted) {
-                    for (let c = rect.c1; c <= rect.c2; c++) cells.push(escapeCell(getValue(r, c)))
+                    for (let c = rect.c1; c <= rect.c2; c++) {
+                        cells.push(escapeCell(getValue(r, c), delimiter))
+                    }
                 }
-                lines.push(cells.join("\t"))
+                lines.push(cells.join(delimiter))
             }
             return lines.join("\n")
         }
@@ -51,6 +59,14 @@ export const buildTsv = (rects: Rect[], getValue: (row: number, col: number) => 
 
     return rectToLines(rects[rects.length - 1]!).join("\n")
 }
+
+/** Excel 互換のタブ区切りテキスト（クリップボード用）。 */
+export const buildTsv = (rects: Rect[], getValue: (row: number, col: number) => string): string =>
+    buildDelimited(rects, getValue, "\t")
+
+/** CSV テキスト（エクスポート用）。 */
+export const buildCsv = (rects: Rect[], getValue: (row: number, col: number) => string): string =>
+    buildDelimited(rects, getValue, ",")
 
 /**
  * TSV/Excel 形式のクリップボードテキストを 2 次元配列にパースする。

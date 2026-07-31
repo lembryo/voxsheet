@@ -52,6 +52,11 @@
     box-sizing: border-box;
 }
 
+/* キーボードフォーカスの可視化（フォーカスは内部の IME プロキシが保持するため focus-within） */
+.vox-sheet:focus-within {
+    box-shadow: var(--vox-focus-ring);
+}
+
 /* ダークモード: prefers-color-scheme 自動追従（data-vox-theme で強制可） */
 @media (prefers-color-scheme: dark) {
     .vox-sheet:not([data-vox-theme="light"]) {
@@ -317,6 +322,29 @@
     background: var(--vox-color-search-current-bg);
 }
 
+/* 固定列の状態背景は半透明のままだと下を流れる列が透けるため、不透明の地色の上に
+   状態色をレイヤとして重ねる（background-color が下、background-image が上）。 */
+.vox-cell--frozen-col.vox-cell--selected {
+    background-color: var(--vox-color-bg);
+    background-image: linear-gradient(var(--vox-color-selection-bg), var(--vox-color-selection-bg));
+}
+
+.vox-cell--frozen-col.vox-cell--search-hit {
+    background-color: var(--vox-color-bg);
+    background-image: linear-gradient(
+        var(--vox-color-search-hit-bg),
+        var(--vox-color-search-hit-bg)
+    );
+}
+
+.vox-cell--frozen-col.vox-cell--search-current {
+    background-color: var(--vox-color-bg);
+    background-image: linear-gradient(
+        var(--vox-color-search-current-bg),
+        var(--vox-color-search-current-bg)
+    );
+}
+
 .vox-cell-input {
     width: 100%;
     height: 100%;
@@ -328,6 +356,30 @@
     color: var(--vox-color-fg);
     font: inherit;
     user-select: text;
+}
+
+/* IME プロキシ: 非編集時のフォーカス保持用 textarea。通常は不可視で、composition 中のみ
+   アクティブセル上に入力中テキストを表示する。クリックは透過させる。 */
+.vox-ime-proxy {
+    position: absolute;
+    z-index: 4;
+    opacity: 0;
+    pointer-events: none;
+    border: none;
+    outline: none;
+    margin: 0;
+    padding: 0 var(--vox-cell-padding-x);
+    resize: none;
+    overflow: hidden;
+    background: var(--vox-color-bg);
+    color: var(--vox-color-fg);
+    font: inherit;
+    line-height: var(--vox-row-height);
+    white-space: nowrap;
+}
+
+.vox-ime-proxy--composing {
+    opacity: 1;
 }
 
 .vox-fill-handle {
@@ -342,7 +394,7 @@
     z-index: 3;
 }
 
-/* オーバーレイ（ローディング/空） */
+/* オーバーレイ（ローディング/空/エラー） */
 .vox-overlay {
     position: absolute;
     inset: 0;
@@ -352,6 +404,20 @@
     color: var(--vox-color-muted);
     background: color-mix(in srgb, var(--vox-color-bg) 70%, transparent);
     pointer-events: none;
+}
+
+/* エラーは再試行ボタンを操作できるようにする */
+.vox-overlay--error {
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+}
+
+/* グリッド内のボタン（エラー再試行等）はテーマ変数に追従させる */
+.vox-sheet .vox-btn {
+    background: var(--vox-color-header-bg);
+    border-color: var(--vox-color-border);
+    color: var(--vox-color-fg);
 }
 
 /* コンテキストメニュー */
@@ -380,8 +446,10 @@
     border-radius: 4px;
 }
 
-.vox-context-item:hover:not(:disabled) {
+.vox-context-item:hover:not(:disabled),
+.vox-context-item:focus-visible:not(:disabled) {
     background: var(--vox-color-selection-bg);
+    outline: none;
 }
 
 .vox-context-item:disabled {
@@ -411,13 +479,14 @@
     padding: 10px 14px;
     border-radius: 6px;
     color: #fff;
-    font-family: system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    Helvetica,
-    Arial,
-    sans-serif;
+    font-family:
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
     font-size: 13px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
@@ -457,13 +526,14 @@
     color: #1f2328;
     border-radius: 8px;
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.3);
-    font-family: system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    Helvetica,
-    Arial,
-    sans-serif;
+    font-family:
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
 }
 
 .vox-modal-title {
@@ -495,5 +565,43 @@
 .vox-btn--primary {
     background: #0969da;
     border-color: #0969da;
+    color: #fff;
+}
+
+/* 内蔵モーダルは body 直下（.vox-sheet の変数スコープ外）に生成されるため、
+   ダークは OS 追従（media query）＋ VoxSheet の theme prop 由来の data-vox-theme で追従する。 */
+@media (prefers-color-scheme: dark) {
+    .vox-modal-backdrop:not([data-vox-theme="light"]) .vox-modal {
+        background: #161b22;
+        color: #e6edf3;
+    }
+
+    .vox-modal-backdrop:not([data-vox-theme="light"]) .vox-btn {
+        background: #21262d;
+        border-color: #30363d;
+        color: #e6edf3;
+    }
+
+    .vox-modal-backdrop:not([data-vox-theme="light"]) .vox-btn--primary {
+        background: #1f6feb;
+        border-color: #1f6feb;
+        color: #fff;
+    }
+}
+
+.vox-modal-backdrop[data-vox-theme="dark"] .vox-modal {
+    background: #161b22;
+    color: #e6edf3;
+}
+
+.vox-modal-backdrop[data-vox-theme="dark"] .vox-btn {
+    background: #21262d;
+    border-color: #30363d;
+    color: #e6edf3;
+}
+
+.vox-modal-backdrop[data-vox-theme="dark"] .vox-btn--primary {
+    background: #1f6feb;
+    border-color: #1f6feb;
     color: #fff;
 }

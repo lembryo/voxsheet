@@ -24,6 +24,7 @@ export type {
     Query,
     Selection,
     SelectionStats,
+    SelectOption,
     SortDirection,
     SortSpec,
     ToastKind,

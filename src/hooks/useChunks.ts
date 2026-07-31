@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { CellValue, Column, FetchRowsFn, FilterSpec, SortSpec } from "../types"
 
 const CHUNK = 200
+const BULK_CHUNK = 2000
 const FETCH_DEBOUNCE_MS = 80
+/**
+ * キャッシュに保持するチャンク数の上限（LRU）。無制限だと全域スクロールで
+ * 100 万行分がメモリに残り続けるため、直近アクセス分だけを保持する。
+ * 現在のビューポート・固定行が必要とするチャンクは追い出さない。
+ */
+const MAX_CACHED_CHUNKS = 64
 
 // ordinal が null の行は行番号（gutter）を空欄で描画する（host が明示的に null を渡した場合）。
 export type VisibleRow = { values: CellValue[]; id: number; ordinal: number | null }
@@ -20,13 +27,25 @@ type Params = {
     frozenRows: number
     startRow: number
     endRow: number
-    onError?: (error: unknown, ctx: { phase: "fetch" | "commit" }) => void
+    onError?: (error: unknown, ctx: { phase: "fetch" | "commit" | "clipboard" }) => void
+}
+
+/** queryKey は「シリアライズ可能」契約（docs）。参照同一性ではなく内容で比較する。 */
+const stringifyQueryKey = (key: unknown): string => {
+    if (key === undefined) return ""
+    try {
+        return JSON.stringify(key) ?? ""
+    } catch {
+        return String(key)
+    }
 }
 
 /**
  * ビューポート範囲をチャンク単位で取得・キャッシュするフック。
  * - sort/filters/search/columns/queryKey の変化でキャッシュを無効化して再取得する。
  * - 取得は debounce し、各取得は AbortSignal で中断可能。
+ * - キャッシュは LRU（MAX_CACHED_CHUNKS）で上限管理する。
+ * - fetchRange で任意範囲のバルク取得（大量コピー/エクスポート用）を提供する。
  */
 export const useChunks = (params: Params) => {
     const {
@@ -50,17 +69,29 @@ export const useChunks = (params: Params) => {
     // レスポンス（FetchResult.total）由来の総数。null = まだレスポンス無し（この間は totalRows prop を使う）。
     // 「未確定」と「本当に 0 件」を区別するため number|null にする（0 を prop へフォールバックさせない）。
     const [respTotal, setRespTotal] = useState<number | null>(null)
+    const respTotalRef = useRef<number | null>(null)
     const [status, setStatus] = useState<ChunkStatus>("idle")
     // 現在の実効総数（レスポンス優先・D26。無ければ prop）。
     const total = respTotal ?? totalRows
 
-    // 無効化キー（controlled なドメイン状態に依存）
-    const invalidationKey = JSON.stringify({
-        columns: columns.map((c) => c.name),
-        sort,
-        filters,
-        search: search ?? null,
-    })
+    // 無効化キー（controlled なドメイン状態 + queryKey の内容に依存）。
+    // queryKey を参照同一性で比較すると、ホストがインラインのオブジェクトを渡した場合に
+    // 毎レンダー無効化＝無限再取得になるため、シリアライズして比較する。
+    const invalidationKey = useMemo(
+        () =>
+            JSON.stringify({
+                columns: columns.map((c) => c.name),
+                sort,
+                filters,
+                search: search ?? null,
+            }) + stringifyQueryKey(queryKey),
+        [columns, sort, filters, search, queryKey],
+    )
+
+    const setTotalFromResponse = useCallback((t: number) => {
+        respTotalRef.current = t
+        setRespTotal(t)
+    }, [])
 
     const reset = useCallback(() => {
         for (const controller of controllersRef.current) controller.abort()
@@ -69,13 +100,16 @@ export const useChunks = (params: Params) => {
         pendingRef.current.clear()
         setRows(new Map())
         // 新しいクエリの総数は次のレスポンスで確定させる（古い件数を引きずらない）。
+        respTotalRef.current = null
         setRespTotal(null)
+        // 旧クエリのエラー状態も引きずらない。
+        setStatus("idle")
     }, [])
 
     // 無効化（controlled 状態 / queryKey の変化）
     useEffect(() => {
         reset()
-    }, [invalidationKey, queryKey, reset])
+    }, [invalidationKey, reset])
 
     const rebuildVisible = useCallback(() => {
         const next = new Map<number, VisibleRow>()
@@ -85,13 +119,39 @@ export const useChunks = (params: Params) => {
         setRows(next)
     }, [])
 
+    /** FetchResult の行を VisibleRow に変換する。 */
+    const toVisibleRows = useCallback(
+        (
+            data: CellValue[][],
+            ids: number[],
+            ordinals: (number | null)[],
+            offset: number,
+        ): VisibleRow[] =>
+            data.map((values, i) => {
+                // ordinals[i] が明示的に null の行は行番号を空欄にする（例: 固定ヘッダ行）。
+                // undefined（範囲外/未指定）は従来どおり offset+i+1 にフォールバックする。
+                const ord = ordinals[i]
+                return {
+                    values,
+                    id: ids[i] ?? offset + i + 1,
+                    ordinal: ord === undefined ? offset + i + 1 : ord,
+                }
+            }),
+        [],
+    )
+
     const loadChunks = useCallback(async () => {
-        const effectiveTotal = respTotal ?? totalRows
+        // respTotal は state を参照する（deps に含める）。総数確定で loadChunks の identity が
+        // 変わり debounce effect が再実行されるため、確定後に必要になった残りのチャンク
+        //（初回に effectiveTotal で弾かれた分）が自動で取得される。
+        const knownTotal = respTotal
+        const effectiveTotal = knownTotal ?? totalRows
         const offsets: number[] = []
         // 固定行（先頭 frozenRows 行）は常にビューポート外へ描画するため、スクロール位置に
         // 依らず先頭側のチャンクを取得しておく。frozenRows が 1 チャンクを跨ぐ場合も網羅する。
         if (frozenRows > 0) {
-            const frozenTo = Math.ceil(Math.min(frozenRows, effectiveTotal) / CHUNK) * CHUNK
+            const frozenTo =
+                Math.ceil(Math.min(frozenRows, Math.max(effectiveTotal, 1)) / CHUNK) * CHUNK
             for (let o = 0; o < frozenTo; o += CHUNK) offsets.push(o)
         }
         const from = Math.floor(startRow / CHUNK) * CHUNK
@@ -102,9 +162,25 @@ export const useChunks = (params: Params) => {
 
         // 固定行側とビューポート側でチャンクが重なりうる（例: 先頭付近）。重複取得を避けるため
         // 一意化してからフィルタする。
-        const targets = [...new Set(offsets)].filter(
-            (o) => o < effectiveTotal && !cacheRef.current.has(o) && !pendingRef.current.has(o),
-        )
+        const needed = [...new Set(offsets)]
+        const targets = needed.filter((o) => {
+            if (cacheRef.current.has(o) || pendingRef.current.has(o)) return false
+            if (o < effectiveTotal) return true
+            // 総数が未確定（レスポンス未着）の間は、totalRows が 0 でも先頭チャンクを取得して
+            // 総数を確定させる。これが無いと totalRows=0 で始めたホスト（README の
+            // クイックスタート形）は一度も fetch されずデッドロックする。
+            return knownTotal === null && o === 0
+        })
+
+        // 今必要なチャンクを LRU の最新側へ移動する（Map の挿入順 = 古い順）。
+        for (const o of needed) {
+            const cached = cacheRef.current.get(o)
+            if (cached) {
+                cacheRef.current.delete(o)
+                cacheRef.current.set(o, cached)
+            }
+        }
+
         if (targets.length === 0) return
 
         setStatus("loading")
@@ -123,18 +199,15 @@ export const useChunks = (params: Params) => {
                     { offset, limit, sort, filters, search },
                     controller.signal,
                 )
-                const chunk: VisibleRow[] = result.data.map((values, i) => {
-                    // ordinals[i] が明示的に null の行は行番号を空欄にする（例: 固定ヘッダ行）。
-                    // undefined（範囲外/未指定）は従来どおり offset+i+1 にフォールバックする。
-                    const ord = result.ordinals[i]
-                    return {
-                        values,
-                        id: result.ids[i] ?? offset + i + 1,
-                        ordinal: ord === undefined ? offset + i + 1 : ord,
-                    }
-                })
-                cacheRef.current.set(offset, chunk)
-                if (typeof result.total === "number") setRespTotal(result.total)
+                // reset 済み（abort 済み）の取得が resolve しても書き込まない。
+                // signal を無視する fetchRows（in-memory 実装等）でも、旧クエリの
+                // stale データが新しいキャッシュを汚染しないようにする。
+                if (controller.signal.aborted) return
+                cacheRef.current.set(
+                    offset,
+                    toVisibleRows(result.data, result.ids, result.ordinals, offset),
+                )
+                if (typeof result.total === "number") setTotalFromResponse(result.total)
             } catch (error) {
                 if (!controller.signal.aborted) {
                     onError?.(error, { phase: "fetch" })
@@ -147,6 +220,17 @@ export const useChunks = (params: Params) => {
         })
 
         await Promise.all(jobs)
+
+        // LRU 追い出し: 今必要なチャンクは残し、古いものから上限まで削る。
+        if (cacheRef.current.size > MAX_CACHED_CHUNKS) {
+            const keep = new Set(needed)
+            for (const key of cacheRef.current.keys()) {
+                if (cacheRef.current.size <= MAX_CACHED_CHUNKS) break
+                if (keep.has(key)) continue
+                cacheRef.current.delete(key)
+            }
+        }
+
         rebuildVisible()
         setStatus((prev) => (prev === "error" ? prev : "idle"))
     }, [
@@ -161,6 +245,8 @@ export const useChunks = (params: Params) => {
         totalRows,
         onError,
         rebuildVisible,
+        toVisibleRows,
+        setTotalFromResponse,
     ])
 
     // 範囲変化に対する debounce 付きフェッチ
@@ -179,5 +265,50 @@ export const useChunks = (params: Params) => {
         void loadChunks()
     }, [reset, loadChunks])
 
-    return { rows, total, status, invalidate }
+    /**
+     * [start, end) の行をバルク取得して返す（大量コピー/エクスポート用）。
+     * キャッシュ済みの行はそのまま使い、欠けている範囲だけを BULK_CHUNK 単位で取得する。
+     * 取得結果はビューポートキャッシュには入れない（LRU を汚さない）。
+     * 失敗時は例外を投げる（呼び出し側でハンドリング）。
+     */
+    const fetchRange = useCallback(
+        async (start: number, end: number): Promise<Map<number, VisibleRow>> => {
+            const out = new Map<number, VisibleRow>()
+            const effectiveTotal = respTotalRef.current ?? totalRows
+            let r = Math.max(0, start)
+            const e = Math.min(end, effectiveTotal)
+            while (r < e) {
+                const chunkOffset = Math.floor(r / CHUNK) * CHUNK
+                const cached = cacheRef.current.get(chunkOffset)
+                if (cached && cached.length > r - chunkOffset) {
+                    const from = r - chunkOffset
+                    const until = Math.min(cached.length, e - chunkOffset)
+                    for (let i = from; i < until; i++) out.set(chunkOffset + i, cached[i]!)
+                    r = chunkOffset + until
+                    continue
+                }
+                const limit = Math.min(BULK_CHUNK, e - r)
+                const controller = new AbortController()
+                controllersRef.current.add(controller)
+                try {
+                    const result = await fetchRows(
+                        { offset: r, limit, sort, filters, search },
+                        controller.signal,
+                    )
+                    if (controller.signal.aborted) break
+                    const chunk = toVisibleRows(result.data, result.ids, result.ordinals, r)
+                    chunk.forEach((row, i) => out.set(r + i, row))
+                    // 空レスポンス（末尾到達など）で無限ループしない。
+                    r += Math.max(1, chunk.length)
+                    if (chunk.length === 0) break
+                } finally {
+                    controllersRef.current.delete(controller)
+                }
+            }
+            return out
+        },
+        [fetchRows, sort, filters, search, totalRows, toVisibleRows],
+    )
+
+    return { rows, total, status, invalidate, fetchRange }
 }

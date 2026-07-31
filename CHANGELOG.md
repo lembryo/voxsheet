@@ -1,5 +1,75 @@
 # @lembryo/voxsheet
 
+## 1.3.0
+
+### Minor Changes
+
+- **Select (dropdown) columns.** A column can declare `type: "select"` with
+  `options: { value, label? }[]`. Cells display the matching option's label, the
+  editor becomes a dropdown (choosing an option commits immediately), and paste /
+  autofill resolve raw strings back to option values. Fully additive — existing
+  column types are unchanged.
+- **Bootstraps from `totalRows={0}`.** The grid now fetches the first chunk even
+  when the total is unknown (or `0`) so `FetchResult.total` can establish the real
+  count. The README quick-start pattern (`useState(0)` synced from responses) now
+  works without workarounds.
+- **Local edits are discarded when the query changes.** Edits are positional
+  (display-row indexed); when `sort` / `filters` / `search` / `columns` /
+  `queryKey` change, the same index points at a different record, so keeping the
+  buffer risked committing edits to the wrong rows. The grid now clears edits and
+  undo history on invalidation (`onDirtyChange(false)` fires); hosts that want to
+  protect unsaved edits should confirm before applying query changes (see demo).
+- **Copy / export cover unfetched rows.** Copying a selection that spans rows not
+  in the cache now bulk-fetches the missing ranges first (2 000-row chunks)
+  instead of silently emitting empty cells. Copies above 100 000 cells ask for
+  confirmation via `platform.confirm`; a hard cap (1 000 000 cells) still applies.
+  A new context-menu item exports the selection as CSV via `platform.saveFile`.
+- **Copy writes raw values.** Clipboard output now serialises raw cell values
+  instead of formatted text, so copying a currency-formatted number and pasting it
+  back no longer turns it into a string.
+- **Autofill in all four directions + fill-to-end.** The fill handle now fills
+  up / left / right as well as down (pattern repeats), and double-clicking the
+  handle emits `onAutoFill({ ..., toEnd: true })` for host-driven fill-to-end.
+- **Excel-style paste.** Paste anchors at the top-left of the active selection,
+  tiles the clipboard data when the selection is an exact multiple of it
+  (paste-expand), selects the pasted range, and is size-guarded. Pasting uses the
+  native `paste` event, which also fixes paste on Firefox (no `readText`).
+- **Sort: click replaces, Shift+click appends.** A plain header-sort click now
+  sorts by that column alone (asc → desc → none); Shift+click builds multi-column
+  sorts. Previously every click appended, silently creating multi-sorts.
+- **Delete clears the selection.** The Delete key clears every editable cell in
+  the selection (string → `""`, others → `null`) without opening an editor;
+  Backspace still opens an empty editor on the active cell. Cut uses the same
+  per-type empty values.
+- **Type-specific editors.** `boolean` columns edit via a true/false dropdown and
+  toggle with the Space key; `date` columns use a native date input; `number`
+  columns get a decimal input mode.
+- **IME direct input.** Starting Japanese (or any IME) composition directly on a
+  cell now opens the editor with the composed text, via an internal focus-holder
+  textarea that shows the composition over the active cell.
+- **Error overlay with retry.** A failed initial load now shows a built-in error
+  overlay with a Retry button (labels `error` / `retry`) instead of a blank grid;
+  `onError` still fires.
+- **Selection stats honour unfetched rows.** Stats are computed over loaded cells
+  only and `SelectionStats.partial` is set when the selection includes rows not in
+  the cache (previously unfetched cells silently skewed sums/averages).
+- **Robustness / correctness fixes.** Stale responses from `fetchRows`
+  implementations that ignore `AbortSignal` can no longer poison the cache after
+  an invalidation; `queryKey` is compared by serialised content (an inline object
+  literal no longer causes infinite refetching); the chunk cache is LRU-bounded
+  (64 chunks) so scrolling through millions of rows no longer grows memory
+  unboundedly; keyboard navigation follows horizontally (and respects frozen
+  columns); Home/End/PageUp/PageDown/Enter now work in `readOnly`; drag-selection
+  and fill auto-scroll at viewport edges; right-click selects the cell under the
+  cursor before opening the context menu (which is now keyboard-navigable, closes
+  on Escape, clamps to the viewport, and offers Copy/CSV-export in `readOnly`);
+  the wheel works over the header and frozen band; frozen-column selection /
+  search backgrounds are opaque again; selection outlines clamp correctly across
+  the frozen band; the built-in confirm modal and toasts follow dark mode;
+  `Intl` formatters are cached; scrolling re-renders only when the visible row
+  range changes; ARIA row indices include the header row, `role="row"` is set on
+  body rows, and `aria-activedescendant` tracks the active cell.
+
 ## 1.2.0
 
 ### Minor Changes
