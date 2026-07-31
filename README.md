@@ -202,7 +202,7 @@ const columns: Column[] = [
 | prop                            | type                                     | notes                                                      |
 |---------------------------------|------------------------------------------|------------------------------------------------------------|
 | `columns`                       | `Column[]`                               | required                                                   |
-| `totalRows`                     | `number`                                 | required; kept in sync via `FetchResult.total`             |
+| `totalRows`                     | `number`                                 | required; pass `0` when unknown — the first chunk is fetched to establish the count via `FetchResult.total` |
 | `fetchRows`                     | `FetchRowsFn`                            | required                                                   |
 | `sort` / `filters` / `search`   | controlled                               | reflected in the header / passed to `fetchRows`            |
 | `readOnly`                      | `boolean`                                | disables editing (copy / select / navigate still work)     |

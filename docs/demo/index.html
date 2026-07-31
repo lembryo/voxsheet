@@ -38,7 +38,7 @@
     <link href="../favicon.png" rel="icon" type="image/png" />
 
     <!-- 公開済みパッケージの CSS（unpkg から直接） -->
-    <link href="https://unpkg.com/@lembryo/voxsheet@1.1.0/dist/voxsheet.css" rel="stylesheet" />
+    <link href="https://unpkg.com/@lembryo/voxsheet@1.3.0/dist/voxsheet.css" rel="stylesheet" />
 
     <!-- React / voxsheet / htm を ESM で解決（ビルド不要） -->
     <script type="importmap">
@@ -48,7 +48,7 @@
                 "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
                 "react-dom": "https://esm.sh/react-dom@18.3.1",
                 "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-                "@lembryo/voxsheet": "https://esm.sh/@lembryo/voxsheet@1.1.0?external=react,react-dom",
+                "@lembryo/voxsheet": "https://esm.sh/@lembryo/voxsheet@1.3.0?external=react,react-dom",
                 "htm": "https://esm.sh/htm@3.1.1"
             }
         }
@@ -687,6 +687,13 @@
     // t は並べ替え方式ピッカーのラベル用（言語連動）。
     const toColumns = (cols, t) =>
         cols.map((c) => {
+            // department は select（ドロップダウン）型の例。候補から選んで即コミットできる（1.3.0）。
+            if (c.name === 'department')
+                return {
+                    name: c.name,
+                    type: 'select',
+                    options: DEPARTMENTS.map((v) => ({ value: v })),
+                };
             if (c.name === 'salary')
                 return {
                     name: c.name,
@@ -760,9 +767,10 @@
             howto: '使い方',
             help: [
                 'クリック/ドラッグ、Shift・Ctrl で複数選択',
-                'ダブルクリック / F2 / 直接入力で編集、Enter 確定',
-                '選択右下のハンドルをドラッグでオートフィル',
-                'ヘッダの並べ替え/フィルタボタンで絞り込み',
+                'ダブルクリック / F2 / 直接入力で編集、Enter 確定、Delete で選択をクリア',
+                'department 列はドロップダウン（select 型）で編集',
+                '選択右下のハンドルを上下左右にドラッグでオートフィル',
+                'ヘッダのソート（クリック=置換 / Shift+クリック=追加）とフィルタで絞り込み',
                 'Ctrl+C / V / Z / Y、列境界ドラッグで幅変更',
             ],
             saved: (n) => n + ' 件のセルを保存しました（ブラウザ内）',
@@ -809,9 +817,10 @@
             howto: 'How to use',
             help: [
                 'Click/drag; Shift or Ctrl for multi-select',
-                'Double-click / F2 / type to edit, Enter to confirm',
-                'Drag the bottom-right handle to autofill',
-                'Use the header sort/filter buttons to narrow down',
+                'Double-click / F2 / type to edit, Enter to confirm, Delete to clear',
+                'The department column edits via a dropdown (select type)',
+                'Drag the bottom-right handle to autofill in any direction',
+                'Header sort (click = replace / Shift+click = add) and filters',
                 'Ctrl+C / V / Z / Y; drag column borders to resize',
             ],
             saved: (n) => n + ' cells saved (in-browser)',
