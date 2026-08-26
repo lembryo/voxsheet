@@ -860,8 +860,11 @@ export function App() {
                         </tr>
                         <tr>
                             <td><span class="pname">onAppendRow</span></td>
-                            <td class="ptype">(atRow: number) =&gt; void</td>
-                            <td>Append a row (Enter on the last row / at the end).</td>
+                            <td class="ptype">(atRow: number, count?: number) =&gt; void | Promise&lt;void&gt;</td>
+                            <td>Append rows: Enter on the last row (<code>count = 1</code>), or a paste that runs
+                                past the last row (<code>count</code> = missing rows). Return a Promise and the grid
+                                waits for the row count to grow before pasting the rest.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onInsertRow</span></td>
@@ -1038,8 +1041,16 @@ type SelectionStats = {
                     </li>
                     <li>Paste anchors at the top-left of the active selection and <strong>tiles</strong> the clipboard
                         data when the selection is an exact multiple of it (Excel-style). The pasted range becomes the
-                        selection. Cells that fall outside the sheet are skipped and reported (label
-                        <code>pasteClipped</code>) — the grid never adds rows on its own.
+                        selection.
+                    </li>
+                    <li>When the pasted block runs <strong>past the last row</strong>, the grid calls
+                        <code>onAppendRow(atRow, count)</code> and waits (up to 5&thinsp;s) for
+                        <code>totalRows</code> / <code>FetchResult.total</code> to grow before pasting the rest — the
+                        host owns the data, so it decides how rows are created. Anything that still does not fit is
+                        skipped and reported (label <code>pasteClipped</code>). In the handler, create the
+                        rows, raise the row count <em>without</em> changing <code>queryKey</code> (that would
+                        discard the pasted edits), and call <code>invalidate()</code> so the affected chunk is
+                        refetched.
                     </li>
                     <li>The context menu can export the selection as <strong>CSV</strong> via
                         <code>platform.saveFile</code> (available in <code>readOnly</code> too, alongside Copy). Its

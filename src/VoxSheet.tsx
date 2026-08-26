@@ -58,6 +58,13 @@ const HEAVY_CELL_LIMIT = 100_000
 /** コピー/エクスポートはこれを超えたら確認（confirm）、この 10 倍で強制打ち切り。 */
 const LARGE_COPY_CONFIRM_LIMIT = 100_000
 const HARD_CELL_LIMIT = 1_000_000
+/**
+ * 貼り付けで行追加を依頼したあと、行数が増えるのを待つ上限(ms)とポーリング間隔(ms)。
+ * ホストは非同期（サーバ往復）で行を追加し、その結果が props/レスポンス経由で戻るため、
+ * 「依頼 → 反映」の間を待ってから残りの行を貼る。
+ */
+const APPEND_WAIT_MS = 5000
+const APPEND_POLL_MS = 50
 /** ドラッグ中にビューポート端でオートスクロールを始める領域(px)と最大速度(px/イベント)。 */
 const EDGE_SCROLL_ZONE = 24
 const EDGE_SCROLL_MAX_SPEED = 32
@@ -319,6 +326,29 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
     // totalRows を更新しなくても初回取得後に正しい行数まで広がる。
     const visibleStart = Math.min(desiredStart, Math.max(bodyOffset, total - 1))
     const visibleEnd = Math.min(total, desiredEnd)
+
+    // 非同期処理（貼り付け時の行追加待ち）から最新の総行数を見るためのミラー。
+    const totalRef = useRef(total)
+    useEffect(() => {
+        totalRef.current = total
+    }, [total])
+
+    /**
+     * ホストが行を追加して総行数が needed 以上になるまで待つ。
+     * 増えないまま上限に達したら、そのときの総行数を返す（呼び出し側ではみ出し分を切る）。
+     */
+    const waitForTotal = useCallback((needed: number): Promise<number> => {
+        if (totalRef.current >= needed) return Promise.resolve(totalRef.current)
+        return new Promise((resolve) => {
+            const startedAt = Date.now()
+            const timer = window.setInterval(() => {
+                if (totalRef.current >= needed || Date.now() - startedAt > APPEND_WAIT_MS) {
+                    window.clearInterval(timer)
+                    resolve(totalRef.current)
+                }
+            }, APPEND_POLL_MS)
+        })
+    }, [])
 
     // --- ローカル編集レイヤー ---
     const editBuffer = useEditBuffer({ onCellChange, onDirtyChange })
@@ -1360,9 +1390,11 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
     /**
      * TSV テキストを貼り付ける。アンカーはアクティブレンジの左上（Excel 同様）。
      * 選択矩形が貼り付けデータの整数倍のときはタイル状に繰り返す（paste-expand）。
+     * 最終行を超える分は onAppendRow でホストに行追加を依頼し、行が増えてから貼る
+     *（グリッドはデータを所有しないため、行を作るのはホストの役目）。
      */
     const applyPasteText = useCallback(
-        (text: string) => {
+        async (text: string) => {
             if (readOnly) return
             const grid = parseTsv(text)
             const gh = grid.length
@@ -1384,6 +1416,13 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                 platform.notify("error", labels.selectionTooLarge)
                 return
             }
+            // 貼り付けに必要な行数が足りなければ、ホストへ追加を依頼して反映を待つ。
+            const neededRows = anchor.row + gh * tilesR
+            let available = total
+            if (neededRows > available && onAppendRow) {
+                await onAppendRow(available, neededRows - available)
+                available = await waitForTotal(neededRows)
+            }
             const edits: CellEdit[] = []
             let maxR = anchor.row
             let maxC = anchor.col
@@ -1396,7 +1435,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                         for (let ci = 0; ci < line.length; ci++) {
                             const row = anchor.row + tr * gh + ri
                             const col = anchor.col + tc * gw + ci
-                            if (row >= total || col >= columns.length) {
+                            if (row >= available || col >= columns.length) {
                                 clipped++
                                 continue
                             }
@@ -1441,6 +1480,8 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             setSelection,
             platform,
             labels,
+            onAppendRow,
+            waitForTotal,
         ],
     )
 
@@ -1449,7 +1490,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         if (readOnly) return
         try {
             const text = await platform.readText()
-            if (text) applyPasteText(text)
+            if (text) await applyPasteText(text)
         } catch (err) {
             onError?.(err, { phase: "clipboard" })
         }
@@ -1629,7 +1670,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             } else if (e.key === "Enter") {
                 e.preventDefault()
                 if (r >= total - 1) {
-                    if (!readOnly) onAppendRow?.(total)
+                    if (!readOnly) void onAppendRow?.(total, 1)
                 } else moveActive(r + 1, c, false)
             } else if (e.key === "Home") {
                 e.preventDefault()
@@ -2147,7 +2188,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                 if (readOnly || editingCell || editingHeader !== null) return
                 e.preventDefault()
                 const text = e.clipboardData.getData("text/plain")
-                if (text) applyPasteText(text)
+                if (text) void applyPasteText(text)
             }}
         >
             <div

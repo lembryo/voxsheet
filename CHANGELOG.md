@@ -1,6 +1,6 @@
 # @lembryo/voxsheet
 
-## 1.4.0
+## 1.3.1
 
 ### Minor Changes
 
@@ -34,8 +34,12 @@
   displayed left blank rows with no feedback, and the error state stuck around after later
   successes. Failed chunks are now tracked, a small retry bar (`.vox-error-bar`) appears, and the
   status clears once nothing is failing.
-- **Paste reports what did not fit.** Cells falling outside the sheet were dropped silently; a
-  notification is shown instead (new label `pasteClipped`).
+- **Paste can grow the sheet.** A paste that runs past the last row now asks the host for the
+  missing rows through `onAppendRow(atRow, count)` and waits (up to 5 s) for the row count to grow
+  before pasting the rest — pasting 20 rows into a 10-row sheet no longer stops at row 10.
+  `onAppendRow` may return a Promise; hosts should grow the row count without changing
+  `queryKey`. Anything that still does not fit is skipped and reported instead of being dropped
+  silently (new label `pasteClipped`).
 - **Autofill is size-guarded** like paste and delete (100 000 cells) and never fills past the last
   row, so dragging with edge auto-scroll cannot generate a huge edit in one go.
 - **Rows still loading show a placeholder** (`.vox-cell--pending`) instead of looking like empty
@@ -145,7 +149,7 @@
   `frozenColumns` freezes the first N columns to the left with sticky positioning during horizontal scroll. The two
   compose (the top-left intersection stays pinned in both directions).
 - **Per-column sort modes.** A `Column` can declare `sortModes` (`{ id, label }[]`)
-  and an optional `defaultSortMode`; the header shows a `▾` picker so the user can choose *how* a column is ordered
+  and an optional `defaultSortMode`; the header shows a `▾` picker so the user can choose _how_ a column is ordered
   (e.g. text vs numeric). The chosen id rides on
   `SortSpec.mode`, which the host translates on the backend — the grid carries the id and holds no comparison rules.
   Columns without `sortModes` are unchanged (no

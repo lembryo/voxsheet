@@ -837,8 +837,10 @@ export function App() {
                         </tr>
                         <tr>
                             <td><span class="pname">onAppendRow</span></td>
-                            <td class="ptype">(atRow: number) =&gt; void</td>
-                            <td>行追加（最下行 Enter／末尾）。</td>
+                            <td class="ptype">(atRow: number, count?: number) =&gt; void | Promise&lt;void&gt;</td>
+                            <td>行追加の要求。最下行 Enter は <code>count = 1</code>、貼り付けが最終行を超えたときは
+                                不足行数。Promise を返すと、行数が増えるのを待ってから残りを貼り付けます。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onInsertRow</span></td>
@@ -1005,7 +1007,13 @@ type SelectionStats = {
                     </li>
                     <li>ペーストはアクティブレンジ左上をアンカーにし、選択矩形が貼付データの整数倍なら
                         <strong>タイル状に繰り返し</strong>ます（Excel 同様）。貼付後は貼付範囲を選択します。
-                        表の外へはみ出したセルは貼らずに通知します（ラベル <code>pasteClipped</code>。行は自動で増やしません）。
+                    </li>
+                    <li>貼り付けが<strong>最終行を超える</strong>場合は <code>onAppendRow(atRow, count)</code>
+                        で行追加を要求し、総行数（<code>totalRows</code> / <code>FetchResult.total</code>）が増えるのを
+                        待って（最大 5 秒）から残りを貼ります。行を作るのはデータを持つホスト側の役目です。
+                        それでも入らなかったセルは貼らずに通知します（ラベル <code>pasteClipped</code>）。
+                        ハンドラでは行を作り、<code>queryKey</code> を変えずに行数を更新し（変えると貼り付けた編集が
+                        破棄されます）、<code>invalidate()</code> でキャッシュを取り直してください。
                     </li>
                     <li>コンテキストメニューから選択範囲を <strong>CSV でエクスポート</strong>できます
                         （<code>platform.saveFile</code>。<code>readOnly</code> でもコピーと共に使用可）。

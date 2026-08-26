@@ -802,6 +802,71 @@ describe("VoxSheet", () => {
         expect(notify).toHaveBeenCalledWith("info", "CLIPPED")
     })
 
+    it("asks the host to append rows when pasting past the last row", async () => {
+        // total を返さない fetchRows（総行数は totalRows prop が正）。
+        const fetchRows: FetchRowsFn = async ({ offset, limit }) => {
+            const count = Math.max(0, Math.min(limit, 100 - offset))
+            return {
+                data: Array.from({ length: count }, (_, i) => [`r${offset + i}`]),
+                ids: Array.from({ length: count }, (_, i) => offset + i + 1),
+                ordinals: Array.from({ length: count }, (_, i) => offset + i + 1),
+            }
+        }
+        const onAppendRow = vi.fn()
+        const Harness = () => {
+            const [total, setTotal] = useState(2)
+            return (
+                <VoxSheet
+                    columns={[{ name: "A" }]}
+                    totalRows={total}
+                    fetchRows={fetchRows}
+                    onAppendRow={(atRow, count = 1) => {
+                        onAppendRow(atRow, count)
+                        setTotal((t) => t + count)
+                    }}
+                />
+            )
+        }
+        const { container } = render(<Harness />)
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        fireEvent.mouseDown(screen.getAllByRole("gridcell")[0] as HTMLElement)
+        fireEvent.paste(screen.getByRole("grid"), {
+            clipboardData: { getData: () => "a\nb\nc\nd" },
+        })
+        // 2 行しか無いところに 4 行貼ると、不足分の追加を依頼してから全行貼り付ける。
+        await waitFor(() => expect(onAppendRow).toHaveBeenCalledWith(2, 2))
+        await waitFor(() => {
+            const body = container.querySelector(".vox-body")?.textContent ?? ""
+            expect(body).toContain("c")
+            expect(body).toContain("d")
+        })
+        expect(container.querySelectorAll(".vox-cell--dirty").length).toBe(4)
+    })
+
+    it("clips the paste when the host cannot append rows", async () => {
+        const notify = vi.fn().mockReturnValue("id")
+        const { container } = render(
+            <VoxSheet
+                columns={[{ name: "A" }]}
+                totalRows={1}
+                fetchRows={makeFetchRows(1)}
+                platform={{ notify }}
+                labels={{ pasteClipped: "CLIPPED" }}
+            />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        fireEvent.mouseDown(screen.getAllByRole("gridcell")[0] as HTMLElement)
+        fireEvent.paste(screen.getByRole("grid"), {
+            clipboardData: { getData: () => "a\nb\nc" },
+        })
+        // onAppendRow が無いホストでは従来どおり切り詰めて通知する。
+        await waitFor(() => expect(notify).toHaveBeenCalledWith("info", "CLIPPED"))
+    })
+
     it("splits the selection outline across the frozen columns", async () => {
         const { container } = render(
             <VoxSheet
