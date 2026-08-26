@@ -664,4 +664,193 @@ describe("VoxSheet", () => {
         await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false))
         await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).toBeNull())
     })
+
+    it("keeps the caret at the end when typing opens the editor (does not select all)", async () => {
+        const { container } = render(
+            <VoxSheet columns={[{ name: "A" }]} totalRows={10} fetchRows={makeFetchRows(10)} />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        const cell = screen.getAllByRole("gridcell")[0] as HTMLElement
+        fireEvent.mouseDown(cell)
+        // 直接入力: 打った文字が選択状態だと、次の文字で最初の 1 文字が消えてしまう。
+        fireEvent.keyDown(screen.getByRole("grid"), { key: "x" })
+        const typed = container.querySelector(".vox-cell-input") as HTMLInputElement
+        expect(typed.value).toBe("x")
+        expect(typed.selectionStart).toBe(1)
+        expect(typed.selectionEnd).toBe(1)
+        fireEvent.keyDown(screen.getByRole("grid"), { key: "Escape" })
+        // F2 は従来どおり全選択（上書き入力）。
+        fireEvent.keyDown(screen.getByRole("grid"), { key: "F2" })
+        const opened = container.querySelector(".vox-cell-input") as HTMLInputElement
+        expect(opened.value).toBe("r0")
+        expect(opened.selectionStart).toBe(0)
+        expect(opened.selectionEnd).toBe(2)
+    })
+
+    it("does not clear cells when the clipboard write fails on cut", async () => {
+        const onError = vi.fn()
+        const { container } = render(
+            <VoxSheet
+                columns={[{ name: "A" }]}
+                totalRows={10}
+                fetchRows={makeFetchRows(10)}
+                onError={onError}
+                platform={{ clipboard: { writeText: () => Promise.reject(new Error("denied")) } }}
+            />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        fireEvent.mouseDown(screen.getAllByRole("gridcell")[0] as HTMLElement)
+        fireEvent.keyDown(screen.getByRole("grid"), { key: "x", ctrlKey: true })
+        await waitFor(() => expect(onError).toHaveBeenCalled())
+        // 書き込めていないので消さない（消すとクリップボードにも残らずデータが失われる）。
+        expect(container.querySelector(".vox-cell--dirty")).toBeNull()
+        expect((screen.getAllByRole("gridcell")[0] as HTMLElement).textContent).toBe("r0")
+    })
+
+    it("keeps the original value across undo and redo", async () => {
+        const { container } = render(
+            <VoxSheet columns={[{ name: "A" }]} totalRows={10} fetchRows={makeFetchRows(10)} />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        const cell = screen.getAllByRole("gridcell")[0] as HTMLElement
+        const edit = (value: string) => {
+            fireEvent.doubleClick(cell)
+            const input = container.querySelector(".vox-cell-input") as HTMLInputElement
+            fireEvent.change(input, { target: { value } })
+            fireEvent.blur(input)
+        }
+        edit("changed")
+        await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).not.toBeNull())
+        const grid = screen.getByRole("grid")
+        fireEvent.keyDown(grid, { key: "z", ctrlKey: true })
+        await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).toBeNull())
+        fireEvent.keyDown(grid, { key: "y", ctrlKey: true })
+        await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).not.toBeNull())
+        // Redo 後も元値が分かっているので、戻せば dirty は解除される。
+        edit("r0")
+        await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).toBeNull())
+    })
+
+    it("keeps sort and filter buttons available in readOnly", () => {
+        render(
+            <VoxSheet
+                columns={[{ name: "A" }]}
+                totalRows={0}
+                fetchRows={vi.fn().mockResolvedValue(emptyResult)}
+                readOnly
+                sort={[]}
+                onSortChange={() => undefined}
+                onFilterButtonClick={() => undefined}
+            />,
+        )
+        // 並べ替え・絞り込みは読み取り操作なので readOnly でも使える。
+        expect(screen.getByRole("button", { name: "Sort A" })).toBeInTheDocument()
+        expect(screen.getByRole("button", { name: "Filter A" })).toBeInTheDocument()
+    })
+
+    it("keeps the editor open when validate rejects the value", async () => {
+        const notify = vi.fn().mockReturnValue("id")
+        const { container } = render(
+            <VoxSheet
+                columns={[{ name: "A", validate: () => "NG" }]}
+                totalRows={10}
+                fetchRows={makeFetchRows(10)}
+                platform={{ notify }}
+            />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        const cell = screen.getAllByRole("gridcell")[0] as HTMLElement
+        fireEvent.doubleClick(cell)
+        const input = container.querySelector(".vox-cell-input") as HTMLInputElement
+        fireEvent.change(input, { target: { value: "bad" } })
+        fireEvent.blur(input)
+        expect(notify).toHaveBeenCalledWith("error", "NG")
+        // 入力内容を残したままエディタは開いている（Excel 同様、直せる）。
+        const stillOpen = container.querySelector(".vox-cell-input") as HTMLInputElement
+        expect(stillOpen).not.toBeNull()
+        expect(stillOpen.value).toBe("bad")
+        expect(container.querySelector(".vox-cell--dirty")).toBeNull()
+    })
+
+    it("notifies when pasted data does not fit in the sheet", async () => {
+        const notify = vi.fn().mockReturnValue("id")
+        const { container } = render(
+            <VoxSheet
+                columns={[{ name: "A" }]}
+                totalRows={1}
+                fetchRows={makeFetchRows(1)}
+                platform={{ notify }}
+                labels={{ pasteClipped: "CLIPPED" }}
+            />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        fireEvent.mouseDown(screen.getAllByRole("gridcell")[0] as HTMLElement)
+        fireEvent.paste(screen.getByRole("grid"), {
+            clipboardData: { getData: () => "a\nb\nc" },
+        })
+        // 3 行のうち 1 行しか入らないので、黙って捨てずに知らせる。
+        expect(notify).toHaveBeenCalledWith("info", "CLIPPED")
+    })
+
+    it("splits the selection outline across the frozen columns", async () => {
+        const { container } = render(
+            <VoxSheet
+                columns={[{ name: "A" }, { name: "B" }, { name: "C" }]}
+                totalRows={10}
+                fetchRows={makeFetchRows(10)}
+                frozenColumns={1}
+            />,
+        )
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        const cells = screen.getAllByRole("gridcell")
+        fireEvent.mouseDown(cells[0]!)
+        fireEvent.mouseEnter(cells[2]!)
+        fireEvent.mouseUp(window)
+        // 固定列にかかる部分は専用レイヤ（横スクロールで流れない）、残りは本体側に描かれる。
+        const layer = container.querySelector(".vox-frozen-outline-layer")
+        expect(layer).not.toBeNull()
+        expect(layer!.querySelectorAll(".vox-selection-outline").length).toBe(1)
+        const spacer = container.querySelector(".vox-scroll-spacer") as HTMLElement
+        expect(
+            Array.from(spacer.children).filter((el) =>
+                el.classList.contains("vox-selection-outline"),
+            ).length,
+        ).toBe(1)
+    })
+
+    it("closes an open editor when the query changes", async () => {
+        const Harness = () => {
+            const [sort, setSort] = useState<SortSpec[]>([])
+            return (
+                <VoxSheet
+                    columns={[{ name: "A" }]}
+                    totalRows={1000}
+                    fetchRows={makeFetchRows(1000)}
+                    sort={sort}
+                    onSortChange={setSort}
+                />
+            )
+        }
+        const { container } = render(<Harness />)
+        await waitFor(() =>
+            expect(container.querySelector(".vox-body")?.textContent).toContain("r0"),
+        )
+        fireEvent.doubleClick(screen.getAllByRole("gridcell")[0] as HTMLElement)
+        expect(container.querySelector(".vox-cell-input")).not.toBeNull()
+        // 並べ替えで結果セットが入れ替わると、開いたままのエディタは別レコードの上に残る。
+        fireEvent.click(screen.getByRole("button", { name: "Sort A" }))
+        await waitFor(() => expect(container.querySelector(".vox-cell-input")).toBeNull())
+    })
 })

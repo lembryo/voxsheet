@@ -197,7 +197,7 @@ const columns: Column[] = [
 | `totalRows`                     | `number`                                 | required; pass `0` when unknown — the first chunk is fetched to establish the count via `FetchResult.total` |
 | `fetchRows`                     | `FetchRowsFn`                            | required                                                                                                    |
 | `sort` / `filters` / `search`   | controlled                               | reflected in the header / passed to `fetchRows`                                                             |
-| `readOnly`                      | `boolean`                                | disables editing (copy / select / navigate still work)                                                      |
+| `readOnly`                      | `boolean`                                | disables editing (copy / select / navigate and sorting / filtering still work)                              |
 | `frozenRows`                    | `number`                                 | freeze the first N rows to the top (default 0)                                                              |
 | `frozenColumns`                 | `number`                                 | freeze the first N columns to the left (default 0)                                                          |
 | `rowHeaderWidth`                | `number`                                 | row-number gutter width (px); auto-fit when omitted                                                         |
@@ -246,6 +246,12 @@ Commit flow: edits stay in a local layer (dirty tracking via `onCellChange` /
 resolving each
 `row` to a stable id via the `ids` it captured from `fetchRows`, persisting, then calling `clearLocalEdits()`.
 
+A value rejected by `Column.validate` keeps the editor open with the typed text, so it can be corrected in place.
+Edits made on rows that were never fetched have no known original value: undoing them drops the edit (revealing
+whatever the server returns) instead of writing `null`, and `getLocalEdits()` reports `oldValue: null` for them.
+Changing `sort` / `filters` / `search` / `columns` / `queryKey` discards local edits **and closes an open editor**,
+because rows are addressed by position.
+
 ## Keyboard
 
 Arrows / Tab / Enter / Esc navigation (scrolls to follow, vertically and horizontally), Home/End, PageUp/PageDown,
@@ -254,15 +260,17 @@ text), **Delete clears the whole selection** (no editor), Backspace opens an emp
 `Ctrl+A/C/X/V` (paste uses the native paste event, so it works on Firefox too), `Ctrl+Z/Y` (and `Ctrl+Shift+Z`),
 Shift+arrows / Shift+click to extend, Ctrl+click for multiple ranges. Dragging a selection or the fill handle
 auto-scrolls at the viewport edges. In `readOnly`
-only copy / select-all / navigation are active.
+only copy / select-all / navigation are active — the header sort and filter buttons stay usable, since
+they are read operations.
 
 **Sorting:** a plain click on the header sort button sorts by that column alone (asc → desc → none); **Shift+click**
 adds the column to a multi-column sort.
 
 **Copy / paste:** copy writes raw (unformatted) values and bulk-fetches any rows not yet loaded (with a confirm above
-100 000 cells). Paste anchors at the top-left of the selection and tiles the clipboard data when the selection is an
-exact multiple of it. The context menu can also export the selection as CSV via
-`platform.saveFile`.
+100 000 cells). Cut clears the cells only after the clipboard write succeeded. Paste anchors at the top-left of the
+selection and tiles the clipboard data when the selection is an exact multiple of it; cells that fall outside the sheet
+are skipped and reported (label `pasteClipped`). The context menu can also export the selection as CSV via
+`platform.saveFile` — its Paste entry is disabled where the browser cannot read the clipboard (Ctrl+V still works).
 
 ## Styling
 

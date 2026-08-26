@@ -151,6 +151,8 @@ export type VoxLabels = {
     confirmCancel: string
     preparingCopy: string
     selectionTooLarge: string
+    /** 貼り付けが表の外にはみ出して一部が貼れなかったときの通知文言。 */
+    pasteClipped: string
 }
 
 // --- プラットフォームアダプタ ---

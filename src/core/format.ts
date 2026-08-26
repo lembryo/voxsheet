@@ -44,6 +44,17 @@ export const findSelectOption = (
 }
 
 /**
+ * date 列のエディタ（input[type="date"]）に渡す初期文字列。ISO 文字列は日付部分を、
+ * epoch ミリ秒は YYYY-MM-DD へ正規化する（日付として解釈できない値は空文字）。
+ */
+export const toDateInputValue = (value: CellValue): string => {
+    if (value === null) return ""
+    if (typeof value === "string") return value.slice(0, 10)
+    const d = toDate(value)
+    return d ? d.toISOString().slice(0, 10) : ""
+}
+
+/**
  * セル値を表示文字列に整形する。column.format > 型別既定 の順で解決する。
  */
 export const formatCellValue = (value: CellValue, column: Column, row: number): string => {

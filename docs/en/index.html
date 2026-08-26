@@ -723,7 +723,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">readOnly</span><span class="opt">optional</span></td>
                             <td class="ptype">boolean</td>
-                            <td>Disables editing UI (copy / select / navigate still work).</td>
+                            <td>Disables editing UI (copy / select / navigate and header sorting / filtering
+                                still work).
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">sort</span><span class="opt">optional</span></td>
@@ -899,7 +901,8 @@ export function App() {
                             <td><span class="pname">onError</span></td>
                             <td class="ptype">(err, ctx: { phase: "fetch" | "commit" | "clipboard" }) =&gt; void</td>
                             <td>Fetch / commit / clipboard failure. A failed load also shows a built-in error overlay
-                                with a Retry button.
+                                with a Retry button; if some rows are already displayed, a small retry bar appears
+                                instead and retries only the chunks that failed.
                             </td>
                         </tr>
                         </tbody>
@@ -984,13 +987,22 @@ async function save() {
                     a dropdown (choosing an option commits immediately; boolean cells also toggle with
                     <kbd>Space</kbd>), <code>date</code> uses a native date input, <code>number</code> gets a decimal
                     input mode, and everything else a text input. IME direct input is supported — starting a
-                    composition on a cell opens the editor with the composed text.</p>
+                    composition on a cell opens the editor with the composed text. Typing (or committing a
+                    composition) puts the caret after the inserted text; <kbd>F2</kbd> and double-click select the
+                    whole value.</p>
+                <p>A value rejected by <code>Column.validate</code> keeps the editor open with the text you typed, so
+                    it can be fixed in place — Enter, Tab and clicking another cell do not leave the cell until the
+                    value is accepted (or <kbd>Esc</kbd> cancels).</p>
+                <p>Edits on rows that were never fetched have no known original value: undo drops the edit (revealing
+                    whatever the server returns) instead of writing <code>null</code>, and
+                    <code>getLocalEdits()</code> reports <code>oldValue: null</code> for them.</p>
                 <div class="note warn">
                     <div class="note-title">Local edits are discarded when the query changes</div>
                     Edits are keyed by display-row index, so when <code>sort</code> / <code>filters</code> /
                     <code>search</code> / <code>columns</code> / <code>queryKey</code> change, the same index points at
                     a different record. To prevent committing edits to the wrong rows, the grid clears edits and
-                    undo history on those changes and fires <code>onDirtyChange(false)</code>. To protect unsaved
+                    undo history on those changes, closes an open editor, and fires
+                    <code>onDirtyChange(false)</code>. To protect unsaved
                     edits, confirm in your UI before applying a query change. Likewise, your <code>row → id</code> map
                     (from <code>ids</code>) becomes stale — drop it when the query changes.
                 </div>
@@ -1021,12 +1033,18 @@ type SelectionStats = {
                         cells ask for confirmation via <code>platform.confirm</code>; a 1&thinsp;000&thinsp;000-cell
                         hard cap applies.
                     </li>
+                    <li><strong>Cut</strong> clears the cells only after the clipboard write succeeded, so a denied
+                        write never loses data.
+                    </li>
                     <li>Paste anchors at the top-left of the active selection and <strong>tiles</strong> the clipboard
                         data when the selection is an exact multiple of it (Excel-style). The pasted range becomes the
-                        selection.
+                        selection. Cells that fall outside the sheet are skipped and reported (label
+                        <code>pasteClipped</code>) — the grid never adds rows on its own.
                     </li>
                     <li>The context menu can export the selection as <strong>CSV</strong> via
-                        <code>platform.saveFile</code> (available in <code>readOnly</code> too, alongside Copy).
+                        <code>platform.saveFile</code> (available in <code>readOnly</code> too, alongside Copy). Its
+                        Paste entry is disabled where the browser cannot read the clipboard;
+                        <kbd>Ctrl</kbd>+<kbd>V</kbd> still works.
                     </li>
                 </ul>
             </section>
@@ -1104,7 +1122,8 @@ type SelectionStats = {
                 </div>
                 <p>Navigation scrolls to follow both vertically and horizontally, and drag-selection / fill auto-scroll
                     at the viewport edges. IME is committed on <code>compositionend</code>. In <code>readOnly</code>
-                    mode only copy, select-all, and navigation (including Home/End/Page keys) are active.</p>
+                    mode only copy, select-all, and navigation (including Home/End/Page keys) are active — the header
+                    sort and filter buttons stay available, since they are read operations.</p>
             </section>
 
             <section id="frozen-rows">
@@ -1319,6 +1338,7 @@ type VoxLabels = {
     confirmLargeCopyTitle: string; confirmLargeCopyMessage: string
     confirmOk: string; confirmCancel: string
     preparingCopy: string; selectionTooLarge: string
+    pasteClipped: string
 }
 
 // Icons

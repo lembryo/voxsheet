@@ -650,17 +650,20 @@
         const pageEnd = Math.min(offset + limit, total);
         const data = [], ids = [], ordinals = [];
         for (let pos = offset; pos < pageEnd; pos++) {
-            let rowIndex, id;
+            let rowIndex, id, ordinal;
             if (pos < nPinned) {
+                // 固定（ヘッダ）行は行番号を空欄にし、本体の連番からも外す。
                 rowIndex = pinnedIndices[pos];
                 id = pinnedIds[pos];
+                ordinal = null;
             } else {
                 rowIndex = bodyIndexAt(pos - nPinned);
                 id = rowIndex + 1;
+                ordinal = pos - nPinned + 1;
             }
             data.push(getRow(rowIndex));
             ids.push(id);
-            ordinals.push(pos + 1);
+            ordinals.push(ordinal);
         }
         return {data, ids, ordinals, total};
     };

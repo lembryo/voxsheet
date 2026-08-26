@@ -702,7 +702,7 @@ export function App() {
                         <tr>
                             <td><span class="pname">readOnly</span><span class="opt">任意</span></td>
                             <td class="ptype">boolean</td>
-                            <td>編集 UI を無効化（コピー・選択・ナビは可）。</td>
+                            <td>編集 UI を無効化（コピー・選択・ナビ、ヘッダの並べ替え／絞り込みは可）。</td>
                         </tr>
                         <tr>
                             <td><span class="pname">sort</span><span class="opt">任意</span></td>
@@ -876,7 +876,8 @@ export function App() {
                             <td><span class="pname">onError</span></td>
                             <td class="ptype">(err, ctx: { phase: "fetch" | "commit" | "clipboard" }) =&gt; void</td>
                             <td>取得／コミット／クリップボード操作の失敗。取得失敗時は再試行ボタン付きの
-                                エラーオーバーレイも内蔵表示。
+                                エラーオーバーレイも内蔵表示。すでに行が表示されている場合は、代わりに小さな再試行バーを出し
+                                失敗したチャンクだけ取り直します。
                             </td>
                         </tr>
                         </tbody>
@@ -959,13 +960,20 @@ async function save() {
                 <p>エディタは列の <code>type</code> に応じて切り替わります: <code>select</code> / <code>boolean</code>
                     はドロップダウン（選択で即コミット。boolean は <kbd>Space</kbd> でトグルも可）、<code>date</code>
                     はネイティブ日付入力、<code>number</code> は数値入力モード、その他はテキスト入力。IME
-                    の直接入力にも対応します（セル上で変換を始めると確定文字列で編集開始）。</p>
+                    の直接入力にも対応します（セル上で変換を始めると確定文字列で編集開始）。直接入力・IME
+                    で開いたときはキャレットが入力済み文字の後ろに置かれます（全選択して開くのは <kbd>F2</kbd>
+                    とダブルクリックのときだけ）。</p>
+                <p><code>Column.validate</code> に却下された値は、入力内容を残したままエディタが開いたままになります。
+                    Enter／Tab／他セルのクリックでもセルから出ないので、その場で直せます（<kbd>Esc</kbd> で取り消し）。</p>
+                <p>未取得（キャッシュ外）の行への編集は元の値が分かりません。Undo は <code>null</code> で塗り潰さずに
+                    編集自体を取り消し（サーバの値が再表示されます）、<code>getLocalEdits()</code> の
+                    <code>oldValue</code> はそれらのセルで <code>null</code> になります。</p>
                 <div class="note warn">
                     <div class="note-title">クエリが変わるとローカル編集は破棄されます</div>
                     編集は表示行 index で保持されるため、<code>sort</code> / <code>filters</code> / <code>search</code> /
                     <code>columns</code> / <code>queryKey</code> が変わると同じ index が別レコードを指します。誤コミットを防ぐため、
-                    これらの変化時にグリッドは編集と Undo/Redo を破棄し <code>onDirtyChange(false)</code>
-                    を通知します。未保存編集を守りたい場合は、クエリ変更の UI 側で確認してから反映してください。
+                    これらの変化時にグリッドは編集と Undo/Redo を破棄し、開いていたエディタも閉じたうえで
+                    <code>onDirtyChange(false)</code> を通知します。未保存編集を守りたい場合は、クエリ変更の UI 側で確認してから反映してください。
                     同様に <code>row → id</code> の対応（<code>ids</code>）もクエリ毎に無効になるため、ホスト側の
                     id マップもクエリ変更時に破棄してください。
                 </div>
@@ -992,11 +1000,17 @@ type SelectionStats = {
                     <li>未取得行を含む選択はバルク取得してからコピーします。10 万セル超は
                         <code>platform.confirm</code> で確認、100 万セルで抑止。
                     </li>
+                    <li><strong>カット</strong>はクリップボードへ書き込めたときだけセルを消します
+                        （拒否・失敗時に消えてデータが失われることはありません）。
+                    </li>
                     <li>ペーストはアクティブレンジ左上をアンカーにし、選択矩形が貼付データの整数倍なら
                         <strong>タイル状に繰り返し</strong>ます（Excel 同様）。貼付後は貼付範囲を選択します。
+                        表の外へはみ出したセルは貼らずに通知します（ラベル <code>pasteClipped</code>。行は自動で増やしません）。
                     </li>
                     <li>コンテキストメニューから選択範囲を <strong>CSV でエクスポート</strong>できます
                         （<code>platform.saveFile</code>。<code>readOnly</code> でもコピーと共に使用可）。
+                        クリップボードを読めない環境ではメニューの「貼り付け」は無効になります
+                        （<kbd>Ctrl</kbd>+<kbd>V</kbd> は動作します）。
                     </li>
                 </ul>
             </section>
@@ -1072,7 +1086,8 @@ type SelectionStats = {
                 </div>
                 <p>移動は縦・横ともスクロール追従し、ドラッグ選択／フィルはビューポート端で自動スクロールします。IME
                     は <code>compositionend</code> で確定されます。<code>readOnly</code>
-                    時はコピー・全選択・ナビゲーション（Home/End/Page 系含む）のみ有効です。</p>
+                    時はコピー・全選択・ナビゲーション（Home/End/Page 系含む）のみ有効です（ヘッダの並べ替え／絞り込みは
+                    読み取り操作なので使えます）。</p>
             </section>
 
             <section id="frozen-rows">
@@ -1282,6 +1297,7 @@ type VoxLabels = {
     confirmLargeCopyTitle: string; confirmLargeCopyMessage: string
     confirmOk: string; confirmCancel: string
     preparingCopy: string; selectionTooLarge: string
+    pasteClipped: string
 }
 
 // アイコン

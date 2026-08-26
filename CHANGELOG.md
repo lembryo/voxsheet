@@ -1,5 +1,60 @@
 # @lembryo/voxsheet
 
+## 1.4.0
+
+### Minor Changes
+
+- **Typing into a cell no longer loses the first character.** Opening the editor by typing (or by
+  committing an IME composition) used to select the inserted text, so the next keystroke replaced
+  it. The caret is now placed at the end; `F2` and double-click still select the whole value.
+- **Cut only clears cells once the clipboard write succeeded.** A denied or failed clipboard write
+  used to clear the selection anyway, losing the data with nothing on the clipboard.
+- **Copy writes inside the user gesture when it can.** Selections that are already cached are
+  serialised and written synchronously (browsers that require a user gesture, such as Safari, no
+  longer reject the write); larger selections keep the existing bulk-fetch path.
+- **Undo/redo keep the original value.** Redoing an edit used to forget the cell's original value,
+  so the dirty mark never cleared when the value was typed back and `getLocalEdits()` reported
+  `oldValue: null`.
+- **Edits on rows that were never fetched can be undone.** Pasting or filling into rows outside the
+  cache recorded `null` as the original value, so undo emptied those cells. Their original value is
+  now treated as unknown and undo simply drops the edit, revealing the underlying data.
+- **Sorting and filtering stay available in `readOnly`.** The header buttons were hidden entirely;
+  they are read-only operations and are now shown (only editing affordances are suppressed).
+- **Validation keeps the editor open.** A value rejected by `Column.validate` used to close the
+  editor and discard what was typed; the editor now stays open with the text so it can be fixed,
+  and Enter / Tab / clicking away do not leave the cell.
+- **Frozen-column selection outlines stay pinned.** The outline of a selection covering frozen
+  columns scrolled away from its cells; it is now drawn in a layer that follows the frozen columns.
+- **Wheel scrolling over the header and frozen band respects `deltaMode`.** Browsers that report
+  line-based deltas (Firefox) scrolled a few pixels per notch.
+- **IME composition works on frozen rows**, and stray keystrokes no longer leak into it. The
+  composition overlay is rendered in the frozen band as well, and characters typed with no active
+  cell (or in `readOnly`) are no longer collected by the hidden focus holder.
+- **Partial fetch failures are visible and retryable.** A chunk that failed while other rows were
+  displayed left blank rows with no feedback, and the error state stuck around after later
+  successes. Failed chunks are now tracked, a small retry bar (`.vox-error-bar`) appears, and the
+  status clears once nothing is failing.
+- **Paste reports what did not fit.** Cells falling outside the sheet were dropped silently; a
+  notification is shown instead (new label `pasteClipped`).
+- **Autofill is size-guarded** like paste and delete (100 000 cells) and never fills past the last
+  row, so dragging with edge auto-scroll cannot generate a huge edit in one go.
+- **Rows still loading show a placeholder** (`.vox-cell--pending`) instead of looking like empty
+  data.
+- **Menus return focus to the grid** when they close, so keyboard navigation continues; the
+  context-menu Paste item is disabled where the clipboard cannot be read (Ctrl+V still works).
+- **`select` editors open their dropdown** on supported browsers, and `date` editors show the
+  current value even when the cell holds epoch milliseconds.
+- **Accessibility.** The row-number gutter is a `rowheader` and counts as column 1 (`aria-colindex`
+  shifted, `aria-colcount` includes it), layout wrappers between the grid and its rows are marked
+  `presentation`, and `aria-activedescendant` is carried by the element that actually has focus.
+- **Open editors close when the query changes**, alongside the local edits that were already
+  discarded (an editor left over a re-sorted result would commit to the wrong record).
+- **Overlays are anchored to the grid.** `.vox-sheet` is now positioned, so the loading / empty /
+  error overlays (and the new retry bar) are placed against the grid instead of whichever ancestor
+  happened to be positioned.
+- Internal: in-flight fetches are aborted on unmount, and the cache / edit invalidation key is
+  computed in one place.
+
 ## 1.3.0
 
 ### Minor Changes

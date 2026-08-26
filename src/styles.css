@@ -33,6 +33,9 @@
     --vox-border-width: 1px;
     --vox-focus-ring: 0 0 0 2px rgba(9, 105, 218, 0.4);
 
+    /* オーバーレイ（ローディング/空/エラー）や再試行バーの位置基準になる。
+       これが無いと、それらがグリッドではなくページ側の要素を基準に配置されてしまう。 */
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -286,6 +289,19 @@
 /* 未コミット編集（dirty）セルの背景。既定は transparent（＝既定では色を変えない）。
    選択/固定列/検索より前に置くことで、既定の透明時はそれらの背景を壊さず（固定列の不透明
    マスクや選択塗りを保ち）、--vox-color-dirty-bg を上書きしたときは素のセルにだけ薄く乗る。 */
+/* 取得待ちのセル。空値のセルと見分けが付くよう、薄いプレースホルダを出す
+   （テキストは無いので ::after のバーだけが見える）。 */
+.vox-cell--pending::after {
+    content: "";
+    display: block;
+    width: 60%;
+    max-width: 72px;
+    height: 8px;
+    border-radius: 3px;
+    background: var(--vox-color-grid);
+    opacity: 0.8;
+}
+
 .vox-cell--dirty {
     background: var(--vox-color-dirty-bg);
 }
@@ -303,6 +319,18 @@
 /* アクティブセルは Excel 同様に白（塗りなし）。範囲の枠線はオーバーレイで描く。 */
 .vox-cell--active {
     background: var(--vox-color-bg);
+}
+
+/* 固定列（sticky）にかかる選択枠を入れるレイヤ。中身は本体と同じ座標系で置き、
+   横スクロール量を transform（JS が同期）で打ち消すことで固定列と一緒に留まる。 */
+.vox-frozen-outline-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 3;
+    pointer-events: none;
 }
 
 /* 選択範囲を 1 本の枠線で囲うオーバーレイ（レンジごとに 1 枚）。 */
@@ -411,6 +439,23 @@
     flex-direction: column;
     gap: 10px;
     pointer-events: auto;
+}
+
+/* 一部のチャンクだけ取得に失敗したときのバー。表示済みの行は隠さない。 */
+.vox-error-bar {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border: var(--vox-border-width) solid var(--vox-color-border);
+    border-radius: 6px;
+    background: var(--vox-color-bg);
+    color: var(--vox-color-fg);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
 
 /* グリッド内のボタン（エラー再試行等）はテーマ変数に追従させる */
