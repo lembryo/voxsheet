@@ -151,6 +151,8 @@ export type VoxLabels = {
     confirmCancel: string
     preparingCopy: string
     selectionTooLarge: string
+    /** 貼り付けが表の外にはみ出して一部が貼れなかったときの通知文言。 */
+    pasteClipped: string
 }
 
 // --- プラットフォームアダプタ ---
@@ -274,8 +276,13 @@ export type VoxSheetProps = {
     onCellChange?: (edit: CellEdit) => void
     /** 未コミット変更の有無。 */
     onDirtyChange?: (hasChanges: boolean) => void
-    /** 行追加（最下行 Enter／末尾）。 */
-    onAppendRow?: (atRow: number) => void
+    /**
+     * 行追加の要求。最下行での Enter（count=1）と、貼り付けが最終行を超えたとき
+     * （count=不足行数）に呼ばれる。Promise を返すと、グリッドは行が増える（totalRows /
+     * FetchResult.total が伸びる）のを待ってから貼り付けの続きを行う。
+     * 未指定の場合、はみ出した分は貼らずに labels.pasteClipped で通知する。
+     */
+    onAppendRow?: (atRow: number, count?: number) => void | Promise<void>
     /** 行挿入要求。 */
     onInsertRow?: (atRow: number, pos: "above" | "below") => void
     /** 行削除要求。 */

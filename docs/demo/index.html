@@ -375,6 +375,18 @@
     const TOTAL_ROWS = 100000; // ブラウザ内で全走査を軽く保つための行数（実バックエンドなら数百万行でも可）
     const MAX_LIMIT = 5000;
 
+    // 追加された空行（貼り付けが最終行を超えたときにグリッドから要求される）。
+    let appendedRows = 0;
+    const currentTotal = () => TOTAL_ROWS + appendedRows;
+    const appendRows = (count) => {
+        const n = Math.max(0, Math.trunc(Number(count) || 0));
+        if (n > 0) {
+            appendedRows += n;
+            orderCache.clear(); // 行が増えると並び順/一致も変わる
+        }
+        return currentTotal();
+    };
+
     const COLUMNS = [
         {name: 'id', type: 'number'},
         {name: 'name', type: 'string'},
@@ -429,8 +441,11 @@
         return [id, name, email, department, country, salary, age, score, active, joinedAt];
     };
 
+    // 追加行は id 列だけ埋めた空行。
+    const emptyRow = (index) => COLUMNS.map((c) => (c.name === 'id' ? index + 1 : null));
+
     const getRow = (index) => {
-        const row = generateRow(index);
+        const row = index < TOTAL_ROWS ? generateRow(index) : emptyRow(index);
         const patch = overlay.get(index + 1);
         if (patch) {
             for (const [colName, value] of patch) {
@@ -535,7 +550,7 @@
             return cached;
         }
         const matched = [];
-        for (let i = 0; i < TOTAL_ROWS; i++) {
+        for (let i = 0; i < currentTotal(); i++) {
             if (pinnedSet.has(i)) continue; // 固定行は本体（並べ替え/フィルタ対象）に含めない
             const row = getRow(i);
             let keep = true;
@@ -600,7 +615,7 @@
         const pinnedIds = [];
         const seenPinned = new Set();
         for (const id of Array.isArray(params.pinnedIds) ? params.pinnedIds : []) {
-            if (Number.isInteger(id) && id >= 1 && id <= TOTAL_ROWS && !seenPinned.has(id)) {
+            if (Number.isInteger(id) && id >= 1 && id <= currentTotal() && !seenPinned.has(id)) {
                 seenPinned.add(id);
                 pinnedIds.push(id);
             }
@@ -610,15 +625,15 @@
         const nPinned = pinnedIndices.length;
 
         if (nPinned === 0 && !needsFullScan) {
-            const start = Math.min(offset, TOTAL_ROWS);
-            const end = Math.min(offset + limit, TOTAL_ROWS);
+            const start = Math.min(offset, currentTotal());
+            const end = Math.min(offset + limit, currentTotal());
             const data = [], ids = [], ordinals = [];
             for (let i = start; i < end; i++) {
                 data.push(getRow(i));
                 ids.push(i + 1);
                 ordinals.push(i + 1);
             }
-            return {data, ids, ordinals, total: TOTAL_ROWS};
+            return {data, ids, ordinals, total: currentTotal()};
         }
 
         // 本体の並び順（並べ替え/フィルタ済み・固定行を除外）を決める。
@@ -634,7 +649,7 @@
             bodyCount = bodyIndices.length;
             bodyIndexAt = (j) => bodyIndices[j];
         } else {
-            bodyCount = TOTAL_ROWS - nPinned;
+            bodyCount = currentTotal() - nPinned;
             const sortedPinned = [...pinnedIndices].sort((a, b) => a - b);
             bodyIndexAt = (j) => {
                 let idx = j;
@@ -650,17 +665,20 @@
         const pageEnd = Math.min(offset + limit, total);
         const data = [], ids = [], ordinals = [];
         for (let pos = offset; pos < pageEnd; pos++) {
-            let rowIndex, id;
+            let rowIndex, id, ordinal;
             if (pos < nPinned) {
+                // 固定（ヘッダ）行は行番号を空欄にし、本体の連番からも外す。
                 rowIndex = pinnedIndices[pos];
                 id = pinnedIds[pos];
+                ordinal = null;
             } else {
                 rowIndex = bodyIndexAt(pos - nPinned);
                 id = rowIndex + 1;
+                ordinal = pos - nPinned + 1;
             }
             data.push(getRow(rowIndex));
             ids.push(id);
-            ordinals.push(pos + 1);
+            ordinals.push(ordinal);
         }
         return {data, ids, ordinals, total};
     };
@@ -669,7 +687,7 @@
         let applied = 0;
         for (const u of updates) {
             if (!u || typeof u.id !== 'number') continue;
-            if (!Number.isInteger(u.id) || u.id < 1 || u.id > TOTAL_ROWS) continue;
+            if (!Number.isInteger(u.id) || u.id < 1 || u.id > currentTotal()) continue;
             if (!COLUMN_INDEX.has(u.column)) continue;
             let patch = overlay.get(u.id);
             if (!patch) {
@@ -945,6 +963,13 @@
             return Promise.resolve(res);
         }, [pinnedIds, colOrder]);
 
+        // 行の追加要求（最下行 Enter／貼り付けが最終行を超えたとき）。
+        // 行を作るのはホスト（データソース）側の役目で、グリッドは要求するだけ。
+        const handleAppendRow = useCallback((atRow, count = 1) => {
+            setTotal(appendRows(count));
+            sheetRef.current?.invalidate();
+        }, []);
+
         // 列のドラッグ並べ替え（controlled: 列順の state をホストが更新）
         const handleColumnReorder = useCallback((from, to) => {
             setColOrder((prev) => {
@@ -1087,6 +1112,7 @@
                                 onSortChange=${setSort}
                                 onFilterButtonClick=${(col, anchor) => setPop({col, anchor})}
                                 onColumnReorder=${handleColumnReorder}
+                                onAppendRow=${handleAppendRow}
                                 onColumnResize=${() => undefined}
                                 onDirtyChange=${setDirty}
                                 onSelectionStats=${setStats}

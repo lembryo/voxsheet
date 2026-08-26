@@ -23,6 +23,7 @@ export const DEFAULT_LABELS: VoxLabels = {
     confirmCancel: "Cancel",
     preparingCopy: "Preparing data…",
     selectionTooLarge: "The selection is too large for this operation",
+    pasteClipped: "Some cells did not fit in the sheet and were not pasted",
 }
 
 export const resolveLabels = (overrides?: Partial<VoxLabels>): VoxLabels =>
