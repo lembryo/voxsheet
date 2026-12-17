@@ -360,16 +360,16 @@
 .vox-cell--frozen-col.vox-cell--search-hit {
     background-color: var(--vox-color-bg);
     background-image: linear-gradient(
-        var(--vox-color-search-hit-bg),
-        var(--vox-color-search-hit-bg)
+            var(--vox-color-search-hit-bg),
+            var(--vox-color-search-hit-bg)
     );
 }
 
 .vox-cell--frozen-col.vox-cell--search-current {
     background-color: var(--vox-color-bg);
     background-image: linear-gradient(
-        var(--vox-color-search-current-bg),
-        var(--vox-color-search-current-bg)
+            var(--vox-color-search-current-bg),
+            var(--vox-color-search-current-bg)
     );
 }
 

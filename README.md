@@ -27,7 +27,7 @@ backend.
 Several of these are paid features elsewhere:
 
 | Feature                | voxsheet | Representative alternatives                       |
-| ---------------------- | -------- | ------------------------------------------------- |
+|------------------------|----------|---------------------------------------------------|
 | Autofill (fill handle) | included | AG Grid: Enterprise (paid); MUI X: Premium (paid) |
 | Multi-range selection  | included | AG Grid: Enterprise (paid)                        |
 | Server-driven data     | included | AG Grid: Enterprise (Server-Side Row Model)       |
@@ -175,7 +175,7 @@ and pasted text is resolved back to option values (by value, not by label). What
 ## Key props
 
 | prop                            | type                                     | notes                                                           |
-| ------------------------------- | ---------------------------------------- | --------------------------------------------------------------- |
+|---------------------------------|------------------------------------------|-----------------------------------------------------------------|
 | `columns`                       | `Column[]`                               | required                                                        |
 | `totalRows`                     | `number`                                 | required; `0` when unknown                                      |
 | `fetchRows`                     | `FetchRowsFn`                            | required                                                        |

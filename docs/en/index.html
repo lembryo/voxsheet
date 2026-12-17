@@ -1,52 +1,52 @@
 <!doctype html>
 <html data-lang="en" lang="en">
 <head>
-    <meta charset="utf-8"/>
-    <meta content="width=device-width, initial-scale=1" name="viewport"/>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
     <title>voxsheet — Virtual-scrolling React spreadsheet &amp; data grid for millions of rows | @lembryo/voxsheet
         docs</title>
     <meta
         content="@lembryo/voxsheet is a React spreadsheet / data grid that renders millions of rows smoothly with virtual scrolling. Excel-like selection, editing, autofill, clipboard, and column resizing, with host-controlled (server-driven) sort, filter, and search. TypeScript-first, MIT licensed. Full API reference, installation and quick start."
-        name="description"/>
+        name="description" />
     <meta
         content="voxsheet, react spreadsheet, react data grid, virtual scroll, data grid, spreadsheet component, excel-like grid, autofill, fill handle, server-side data, TypeScript, large datasets, MIT license"
-        name="keywords"/>
-    <meta content="mao" name="author"/>
-    <meta content="index, follow, max-image-preview:large, max-snippet:-1" name="robots"/>
-    <meta content="#06c755" name="theme-color"/>
+        name="keywords" />
+    <meta content="mao" name="author" />
+    <meta content="index, follow, max-image-preview:large, max-snippet:-1" name="robots" />
+    <meta content="#06c755" name="theme-color" />
 
-    <link href="https://lembryo.github.io/voxsheet/en/" rel="canonical"/>
-    <link href="https://lembryo.github.io/voxsheet/en/" hreflang="en" rel="alternate"/>
-    <link href="https://lembryo.github.io/voxsheet/ja/" hreflang="ja" rel="alternate"/>
-    <link href="https://lembryo.github.io/voxsheet/" hreflang="x-default" rel="alternate"/>
+    <link href="https://lembryo.github.io/voxsheet/en/" rel="canonical" />
+    <link href="https://lembryo.github.io/voxsheet/en/" hreflang="en" rel="alternate" />
+    <link href="https://lembryo.github.io/voxsheet/ja/" hreflang="ja" rel="alternate" />
+    <link href="https://lembryo.github.io/voxsheet/" hreflang="x-default" rel="alternate" />
 
     <!-- Open Graph -->
-    <meta content="website" property="og:type"/>
-    <meta content="@lembryo/voxsheet" property="og:site_name"/>
-    <meta content="en_US" property="og:locale"/>
-    <meta content="ja_JP" property="og:locale:alternate"/>
+    <meta content="website" property="og:type" />
+    <meta content="@lembryo/voxsheet" property="og:site_name" />
+    <meta content="en_US" property="og:locale" />
+    <meta content="ja_JP" property="og:locale:alternate" />
     <meta content="voxsheet — Virtual-scrolling React spreadsheet &amp; data grid for millions of rows"
-          property="og:title"/>
+          property="og:title" />
     <meta
         content="A React spreadsheet that renders millions of rows smoothly with virtual scrolling. Excel-like editing, autofill, and host-controlled sort / filter / search. TypeScript-first, MIT licensed."
-        property="og:description"/>
-    <meta content="https://lembryo.github.io/voxsheet/en/" property="og:url"/>
-    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" property="og:image"/>
-    <meta content="image/jpeg" property="og:image:type"/>
-    <meta content="1200" property="og:image:width"/>
-    <meta content="630" property="og:image:height"/>
-    <meta content="@lembryo/voxsheet — virtual-scrolling React spreadsheet and data grid" property="og:image:alt"/>
+        property="og:description" />
+    <meta content="https://lembryo.github.io/voxsheet/en/" property="og:url" />
+    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" property="og:image" />
+    <meta content="image/jpeg" property="og:image:type" />
+    <meta content="1200" property="og:image:width" />
+    <meta content="630" property="og:image:height" />
+    <meta content="@lembryo/voxsheet — virtual-scrolling React spreadsheet and data grid" property="og:image:alt" />
 
     <!-- Twitter Card -->
-    <meta content="summary_large_image" name="twitter:card"/>
-    <meta content="voxsheet — Virtual-scrolling React spreadsheet &amp; data grid" name="twitter:title"/>
+    <meta content="summary_large_image" name="twitter:card" />
+    <meta content="voxsheet — Virtual-scrolling React spreadsheet &amp; data grid" name="twitter:title" />
     <meta
         content="Render millions of rows smoothly in React. Excel-like editing, autofill, and server-driven sort / filter / search. TypeScript-first, MIT licensed."
-        name="twitter:description"/>
-    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" name="twitter:image"/>
+        name="twitter:description" />
+    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" name="twitter:image" />
 
-    <link href="../favicon.png" rel="icon" type="image/png"/>
-    <link href="../styles.css" rel="stylesheet"/>
+    <link href="../favicon.png" rel="icon" type="image/png" />
+    <link href="../styles.css" rel="stylesheet" />
 
     <script type="application/ld+json">
         {
@@ -270,7 +270,8 @@
                 </div>
                 <div class="note">
                     <div class="note-title">Choosing the right tool</div>
-                    For <strong>breadth of features and maturity</strong> — row grouping, pivoting, column virtualization, custom cell renderers —
+                    For <strong>breadth of features and maturity</strong> — row grouping, pivoting, column
+                    virtualization, custom cell renderers —
                     established full-scale grids (e.g. AG Grid) lead. voxsheet fits <strong>“React, free, with
                     Excel-like editing and a server-driven model done simply.”</strong> If you need to be fully
                     framework-agnostic, Web Component grids (e.g. RevoGrid) are also worth considering.
@@ -756,8 +757,10 @@ export function App() {
                             <td><span class="pname">readOnly</span><span class="opt">optional</span></td>
                             <td class="ptype">boolean</td>
                             <td>Disables cell editing, paste / cut / clear, autofill, undo / redo, Enter →
-                                <code>onAppendRow</code>, and the insert / delete row items. Copy, CSV export, selection,
-                                navigation, sorting / filtering, resizing, and header rename / reorder / add column (when
+                                <code>onAppendRow</code>, and the insert / delete row items. Copy, CSV export,
+                                selection,
+                                navigation, sorting / filtering, resizing, and header rename / reorder / add column
+                                (when
                                 their callbacks are set) still work.
                             </td>
                         </tr>
@@ -952,7 +955,8 @@ export function App() {
                             <td><span class="pname">onError</span></td>
                             <td class="ptype">(err, ctx: { phase: "fetch" | "commit" | "clipboard" }) =&gt; void</td>
                             <td>Fetch or clipboard / CSV-export failure (<code>"commit"</code> is reserved and currently
-                                not emitted; validation rejections are not reported here). A failed load also shows a built-in error overlay
+                                not emitted; validation rejections are not reported here). A failed load also shows a
+                                built-in error overlay
                                 with a Retry button; if some rows are already displayed, a small retry bar appears
                                 instead and retries only the chunks that failed.
                             </td>
@@ -1024,7 +1028,8 @@ type FilterSpec = { column: string; operator: FilterOperator; value?: CellValue 
                 <h2>Editing &amp; commit</h2>
                 <p>Edits first accumulate in a <strong>local layer</strong> (<code>onCellChange</code>
                     / <code>onDirtyChange</code> notifications; dirty cells get the <code>vox-cell--dirty</code> class,
-                    but <code>--vox-color-dirty-bg</code> is transparent by default — set it to highlight them). The host
+                    but <code>--vox-color-dirty-bg</code> is transparent by default — set it to highlight them). The
+                    host
                     reads <code>getLocalEdits()</code> whenever it likes, resolves each <code>row</code> to a stable id
                     via the <code>ids</code> it received from <code>fetchRows</code>, persists, then calls
                     <code>clearLocalEdits()</code>. Undo keeps up to 200 steps.</p>
@@ -1160,7 +1165,8 @@ type SelectionStats = {
                             <td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> / <kbd>Tab</kbd> / <kbd>Enter</kbd>
                             </td>
                             <td>Move between cells (<kbd>Shift</kbd>+<kbd>Tab</kbd> moves left). While editing,
-                                <kbd>Enter</kbd> / <kbd>Tab</kbd> commit and move. <kbd>Enter</kbd> on the last row calls
+                                <kbd>Enter</kbd> / <kbd>Tab</kbd> commit and move. <kbd>Enter</kbd> on the last row
+                                calls
                                 <code>onAppendRow(total, 1)</code>.
                             </td>
                         </tr>
