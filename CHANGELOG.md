@@ -1,5 +1,22 @@
 # @lembryo/voxsheet
 
+## 1.3.2
+
+### Patch Changes
+
+- **No API changes.** Peer dependencies are unchanged (`react` / `react-dom` 18 or 19), and the
+  published files keep the same names (`dist/index.js`, `dist/index.cjs`, `dist/voxsheet.css`).
+- Internal: the build and test toolchain was updated to the latest majors — Vite 8 (Rolldown),
+  `@vitejs/plugin-react` 6, Vitest 5, jsdom 31, TypeScript 6.0 and `eslint-plugin-react-hooks` 7.
+  Developing the library now needs Node.js `^22.22.2 || ^24.15.0 || >=26` (`.nvmrc` is 26); this
+  does not affect apps that use the package.
+- The live demo now runs on React 19.
+- Documentation (README and the docs site) was corrected to match actual behavior. Among other things:
+  `--vox-row-height` / `--vox-font-size` cannot be overridden from a stylesheet (use `rowHeight` / `density` /
+  `style`); dark-mode color overrides need the dark selectors too; `validate` runs only when the cell editor commits;
+  renaming or reordering columns discards uncommitted edits; `onError` never reports `"commit"`; a custom
+  `platform.notify` must honor `opts.id` so the grid can close its loading toast.
+
 ## 1.3.1
 
 ### Minor Changes

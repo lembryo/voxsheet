@@ -6,7 +6,8 @@
         "declaration": true,
         "declarationMap": true,
         "emitDeclarationOnly": true,
-        "noEmit": false
+        "noEmit": false,
+        "types": ["vite/client"]
     },
     "include": ["src/**/*"],
     "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "tests/**/*"]

@@ -38,17 +38,17 @@
     <link href="../favicon.png" rel="icon" type="image/png"/>
 
     <!-- 公開済みパッケージの CSS（unpkg から直接） -->
-    <link href="https://unpkg.com/@lembryo/voxsheet@1.3.0/dist/voxsheet.css" rel="stylesheet"/>
+    <link href="https://unpkg.com/@lembryo/voxsheet@1.3.1/dist/voxsheet.css" rel="stylesheet"/>
 
     <!-- React / voxsheet / htm を ESM で解決（ビルド不要） -->
     <script type="importmap">
         {
             "imports": {
-                "react": "https://esm.sh/react@18.3.1",
-                "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
-                "react-dom": "https://esm.sh/react-dom@18.3.1",
-                "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-                "@lembryo/voxsheet": "https://esm.sh/@lembryo/voxsheet@1.3.0?external=react,react-dom",
+                "react": "https://esm.sh/react@19.3.1",
+                "react/jsx-runtime": "https://esm.sh/react@19.3.1/jsx-runtime",
+                "react-dom": "https://esm.sh/react-dom@19.3.1",
+                "react-dom/client": "https://esm.sh/react-dom@19.3.1/client",
+                "@lembryo/voxsheet": "https://esm.sh/@lembryo/voxsheet@1.3.1?external=react,react-dom",
                 "htm": "https://esm.sh/htm@3.1.1"
             }
         }
@@ -948,8 +948,16 @@
         const [message, setMessage] = useState(null);
         const [pop, setPop] = useState(null);
 
+        // 表示行 index → 行 ID の対応は条件ごとに違う。条件が変わったら古い対応を捨てる
+        //（残すと、並べ替え後の保存で別のレコードへ書き込んでしまう）。
+        const idMapSigRef = useRef('');
         const fetchRows = useCallback((query) => {
             setLastQuery(query);
+            const sig = JSON.stringify({sort: query.sort, filters: query.filters, search: query.search ?? null, pinnedIds});
+            if (idMapSigRef.current !== sig) {
+                idMapSigRef.current = sig;
+                idMapRef.current.clear();
+            }
             // グリッドの Query に、ホスト独自の pinnedIds（固定ヘッダ行）を相乗りさせる。
             const res = queryRows({...query, pinnedIds});
             if (typeof res.total === 'number') setTotal(res.total);
@@ -967,6 +975,8 @@
         // 行を作るのはホスト（データソース）側の役目で、グリッドは要求するだけ。
         const handleAppendRow = useCallback((atRow, count = 1) => {
             setTotal(appendRows(count));
+            // 行が増えると並び順のキャッシュが作り直される。位置 → ID の対応も取り直す。
+            idMapRef.current.clear();
             sheetRef.current?.invalidate();
         }, []);
 
@@ -985,14 +995,29 @@
             if (!sheet) return;
             const edits = sheet.getLocalEdits();
             if (edits.length === 0) return;
+            // まだ読み込んでいない行（画面外への貼り付けなど）は対応が無いので、いまの条件で取得して埋める。
+            // 埋めずに保存すると、その編集は保存されないまま clearLocalEdits で消えてしまう。
+            const missing = [...new Set(edits.map((e) => e.row))]
+                .filter((r) => !idMapRef.current.has(r))
+                .sort((a, b) => a - b);
+            for (let i = 0; i < missing.length; i++) {
+                // 連続する行はまとめて 1 回で取得する（1 回あたり MAX_LIMIT 行まで）。
+                const start = missing[i];
+                while (i + 1 < missing.length && missing[i + 1] === missing[i] + 1 && missing[i] - start < MAX_LIMIT - 1) i++;
+                const limit = missing[i] - start + 1;
+                const res = queryRows({offset: start, limit, sort, filters, search: search || undefined, pinnedIds});
+                res.ids.forEach((id, k) => idMapRef.current.set(start + k, id));
+            }
             const updates = edits
                 .map((e) => ({id: idMapRef.current.get(e.row), column: columns[e.col]?.name, value: e.newValue}))
                 .filter((u) => u.id != null && !!u.column);
             const applied = applyUpdates(updates);
             sheet.clearLocalEdits();
+            // 保存した値で並び順が変わりうるので、位置 → ID の対応は捨てて取り直す。
+            idMapRef.current.clear();
             sheet.invalidate();
             setMessage(t.saved(applied));
-        }, [columns, t]);
+        }, [columns, t, sort, filters, search, pinnedIds]);
 
         const applyFilter = useCallback((filter) => {
             if (!pop) return;
@@ -1112,7 +1137,7 @@
                                 onSortChange=${setSort}
                                 onFilterButtonClick=${(col, anchor) => setPop({col, anchor})}
                                 onColumnReorder=${handleColumnReorder}
-                                onAppendRow=${handleAppendRow}
+                                onAppendRow=${sort.length === 0 && filters.length === 0 && !search ? handleAppendRow : undefined}
                                 onColumnResize=${() => undefined}
                                 onDirtyChange=${setDirty}
                                 onSelectionStats=${setStats}

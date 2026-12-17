@@ -120,7 +120,10 @@ export const useChunks = (params: Params) => {
     }, [])
 
     // 無効化（controlled 状態 / queryKey の変化）
+    // キャッシュ（ref）と表示行（state）をまとめて捨てる必要があり、render 中には行えないため
+    // effect で行う。キーが変わったときだけ走るので連鎖的な再レンダーにはならない。
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         reset()
     }, [invalidationKey, reset])
 

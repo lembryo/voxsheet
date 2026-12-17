@@ -57,7 +57,7 @@
             "description": "A React spreadsheet / data grid component that renders millions of rows smoothly with virtual scrolling. Excel-like selection, editing, autofill, copy & paste, and column resizing, with host-controlled sort, filter, and search.",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Web",
-            "softwareVersion": "1.3.0",
+            "softwareVersion": "1.3.2",
             "programmingLanguage": "TypeScript",
             "url": "https://lembryo.github.io/voxsheet/",
             "downloadUrl": "https://www.npmjs.com/package/@lembryo/voxsheet",
@@ -86,7 +86,7 @@
     <a class="brand" href="./">
         <span class="logo">V</span>
         <span>voxsheet</span>
-        <span class="ver">v1.3.0</span>
+        <span class="ver">v1.3.2</span>
     </a>
     <span class="spacer"></span>
     <div class="lang-switch">
@@ -224,8 +224,8 @@
                     <li><strong>Server-driven by design</strong> — sort, filter, search, and pagination are delegated to
                         your backend through <code>fetchRows</code>. Even huge datasets fetch only the visible window.
                     </li>
-                    <li><strong>React-native / DOM-based</strong> — hooks, controlled props, JSX cells. Unlike canvas
-                        grids, you extend, inspect, and handle accessibility with ordinary DOM.
+                    <li><strong>React-native / DOM-based</strong> — hooks and controlled props. Unlike canvas grids,
+                        cells are ordinary DOM, so you can inspect them, style them with CSS, and use assistive tech.
                     </li>
                     <li><strong>TypeScript-first, no external CSS, peer deps</strong> — easy to drop into an existing
                         build and theme.
@@ -270,7 +270,7 @@
                 </div>
                 <div class="note">
                     <div class="note-title">Choosing the right tool</div>
-                    For <strong>breadth of features and maturity</strong> — row grouping, pivoting, frozen columns —
+                    For <strong>breadth of features and maturity</strong> — row grouping, pivoting, column virtualization, custom cell renderers —
                     established full-scale grids (e.g. AG Grid) lead. voxsheet fits <strong>“React, free, with
                     Excel-like editing and a server-driven model done simply.”</strong> If you need to be fully
                     framework-agnostic, Web Component grids (e.g. RevoGrid) are also worth considering.
@@ -431,7 +431,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">ids</span><span class="req">required</span></td>
                             <td class="ptype">number[]</td>
-                            <td>Stable per-row id. Used to resolve row → id when committing edits.</td>
+                            <td>Stable per-row id. The grid does not expose it (<code>CellEdit</code> has only
+                                row/col), so keep your own row → id map for committing edits.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">ordinals</span><span class="req">required</span></td>
@@ -461,7 +463,9 @@ export function App() {
                 <div class="note warn">
                     <div class="note-title">Important</div>
                     Keep <code>fetchRows</code> a <strong>stable reference</strong> (e.g. with <code>useCallback</code>).
-                    Passing a new function every render triggers unnecessary refetches.
+                    A new function re-arms the fetch debounce, so constant re-renders can delay loading. Changing
+                    <code>fetchRows</code> does <strong>not</strong> drop the cache — to switch data sources, change
+                    <code>queryKey</code> or call <code>invalidate()</code>.
                 </div>
             </section>
 
@@ -502,7 +506,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">width</span><span class="opt">optional</span></td>
                             <td class="ptype">number</td>
-                            <td>Defaults to <code>defaultColumnWidth</code>. User resizes are remembered by column name.
+                            <td>Defaults to <code>defaultColumnWidth</code>. User resizes are remembered by column name
+                                (kept across renames) and win over later <code>width</code> changes.
                             </td>
                         </tr>
                         <tr>
@@ -512,13 +517,16 @@ export function App() {
                         </tr>
                         <tr>
                             <td><span class="pname">editable</span><span class="opt">optional</span></td>
-                            <td class="ptype">boolean | ((ctx) =&gt; boolean)</td>
-                            <td>Follows the parent <code>readOnly</code> by default.</td>
+                            <td class="ptype">boolean | ((ctx: { row }) =&gt; boolean)</td>
+                            <td>Default <code>true</code>. The grid's <code>readOnly</code> always overrides it.</td>
                         </tr>
                         <tr>
                             <td><span class="pname">validate</span><span class="opt">optional</span></td>
                             <td class="ptype">(value, ctx) =&gt; boolean | string</td>
-                            <td>Reject with <code>false</code> or a string (error message).</td>
+                            <td>Runs when the cell editor commits (not on paste, autofill, Delete/cut, or Space toggle).
+                                Return a string to reject with that message as an error toast, or <code>false</code>
+                                (toast: "Invalid value", English only).
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">sortModes</span><span class="opt">optional</span></td>
@@ -544,8 +552,9 @@ export function App() {
                 <p>Declare <code>type: "select"</code> with <code>options</code> and the cell displays the matching
                     option's <code>label</code> (or the raw value); editing opens a dropdown (choosing an option commits
                     immediately). Pasted / autofilled strings are resolved back to option values by
-                    <code>String(value)</code> equality; unmatched input is kept as a raw string for
-                    <code>validate</code> to reject. Values on the wire stay plain <code>CellValue</code>s, so
+                    <code>String(value)</code> equality (by value, not by label); unmatched input is kept as a raw
+                    string. Because <code>validate</code> only checks editor input, check pasted values on the host
+                    before persisting. Values on the wire stay plain <code>CellValue</code>s, so
                     backend sorting/filtering/persistence is unchanged.</p>
                 <pre data-lang="tsx"><code>const columns: Column[] = [
     {
@@ -562,7 +571,8 @@ export function App() {
             <section id="column-format">
                 <h3>Formatting</h3>
                 <p>Stringify values with <code>Intl</code> options or an arbitrary function. Resolution order is
-                    <strong>function &gt; per-kind default</strong>.</p>
+                    <strong>function &gt; <code>Intl</code> options &gt; type default</strong> (a
+                    <code>kind: "number"</code> format applies only to number values).</p>
                 <pre data-lang="ts"><code>type ColumnFormat =
     | { kind: "number"; options: Intl.NumberFormatOptions }
     | { kind: "date"; options: Intl.DateTimeFormatOptions }
@@ -571,8 +581,18 @@ export function App() {
 { name: "salary", type: "number",
   format: { kind: "number", options: { style: "currency", currency: "USD" } } }
 
-// Fully custom via a function
-{ name: "status", format: (v) =&gt; (v === 1 ? "Active" : "Inactive") }</code></pre>
+// Fully custom via a function (it also receives null, e.g. for rows still loading)
+{ name: "status", format: (v) =&gt; (v === null ? "" : v === 1 ? "Active" : "Inactive") }</code></pre>
+                <ul class="bullets">
+                    <li><code>Intl</code> formatters use the browser's default locale (there is no locale option).</li>
+                    <li>Date-only ISO strings (<code>"2024-01-15"</code>) are parsed as UTC, so with
+                        <code>kind: "date"</code> the day can shift in local time zones — add
+                        <code>timeZone: "UTC"</code> to the options.
+                    </li>
+                    <li>Without <code>format</code>: a date string is shown as-is and epoch ms as YYYY-MM-DD (UTC);
+                        boolean <code>true</code> shows <code>✓</code> and <code>false</code> is blank.
+                    </li>
+                </ul>
             </section>
 
             <section id="column-edit">
@@ -612,8 +632,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">totalRows</span><span class="req">required</span></td>
                             <td class="ptype">number</td>
-                            <td>Total row count. Synced via <code>FetchResult.total</code>. Pass <code>0</code> when
-                                unknown — the grid fetches the first chunk to establish the real count.
+                            <td>Total row count. Pass <code>0</code> when unknown — the grid fetches the first chunk
+                                to establish the real count. Once a response carries <code>FetchResult.total</code>,
+                                that value takes precedence until the next query change or <code>invalidate()</code>.
                             </td>
                         </tr>
                         <tr>
@@ -624,8 +645,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">queryKey</span><span class="opt">optional</span></td>
                             <td class="ptype">unknown</td>
-                            <td>Invalidation key for host-specific query inputs. Changing it drops the cache and
-                                refetches.
+                            <td>Serializable invalidation key for host-specific query inputs, compared by content.
+                                Changing it drops the cache, refetches, and discards uncommitted edits and undo history.
                             </td>
                         </tr>
                         </tbody>
@@ -648,12 +669,16 @@ export function App() {
                         <tr>
                             <td><span class="pname">rowHeight</span><span class="opt">optional</span></td>
                             <td class="ptype">number</td>
-                            <td>Row height (px). Default 28. Takes precedence over <code>density</code>.</td>
+                            <td>Row height (px). Default 28. Overrides only the height from <code>density</code>; font
+                                size still follows <code>density</code>.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">density</span><span class="opt">optional</span></td>
                             <td class="ptype">"compact" | "normal" | "comfortable"</td>
-                            <td>Switches font and row height together. Default <code>"normal"</code>.</td>
+                            <td>Switches row height and font size together: compact 22px / 12px, normal 28 / 13,
+                                comfortable 34 / 15. Default <code>"normal"</code>.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">defaultColumnWidth</span><span class="opt">optional</span></td>
@@ -668,7 +693,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">autoRowHeaderWidth</span><span class="opt">optional</span></td>
                             <td class="ptype">boolean</td>
-                            <td>Auto-fit the gutter width to the digits of <code>totalRows</code> (clamped 52–120px).
+                            <td>Auto-fit the gutter width to the digits of the <code>totalRows</code> prop (not
+                                <code>FetchResult.total</code>; clamped 52–120px).
                                 Default <code>true</code>; <code>false</code> restores the legacy fixed 52px. Since
                                 1.2.0.
                             </td>
@@ -691,7 +717,10 @@ export function App() {
                         <tr>
                             <td><span class="pname">theme</span><span class="opt">optional</span></td>
                             <td class="ptype">"light" | "dark" | "system"</td>
-                            <td>Sets <code>data-vox-theme</code>. Default <code>"system"</code>.</td>
+                            <td><code>"light"</code> / <code>"dark"</code> set <code>data-vox-theme</code>;
+                                <code>"system"</code> (default) leaves it unset and follows
+                                <code>prefers-color-scheme</code>.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">className</span><span class="opt">optional</span></td>
@@ -701,7 +730,10 @@ export function App() {
                         <tr>
                             <td><span class="pname">style</span><span class="opt">optional</span></td>
                             <td class="ptype">CSSProperties</td>
-                            <td>Inline style on the root element.</td>
+                            <td>Inline style on the root element, applied over the grid's own
+                                <code>--vox-row-height</code> / <code>--vox-font-size</code> /
+                                <code>--vox-row-header-width</code>.
+                            </td>
                         </tr>
                         </tbody>
                     </table>
@@ -723,8 +755,10 @@ export function App() {
                         <tr>
                             <td><span class="pname">readOnly</span><span class="opt">optional</span></td>
                             <td class="ptype">boolean</td>
-                            <td>Disables editing UI (copy / select / navigate and header sorting / filtering
-                                still work).
+                            <td>Disables cell editing, paste / cut / clear, autofill, undo / redo, Enter →
+                                <code>onAppendRow</code>, and the insert / delete row items. Copy, CSV export, selection,
+                                navigation, sorting / filtering, resizing, and header rename / reorder / add column (when
+                                their callbacks are set) still work.
                             </td>
                         </tr>
                         <tr>
@@ -750,7 +784,7 @@ export function App() {
                         <tr>
                             <td><span class="pname">currentSearchHit</span><span class="opt">optional</span></td>
                             <td class="ptype">CellAddress | null</td>
-                            <td>Current hit; scrolls into view when it changes.</td>
+                            <td>Current hit; scrolled into view vertically when it changes.</td>
                         </tr>
                         </tbody>
                     </table>
@@ -801,7 +835,8 @@ export function App() {
 
             <section id="props-events">
                 <h3>Events (callbacks)</h3>
-                <p>Buttons and affordances are <strong>hidden or disabled when their callback is omitted</strong>.</p>
+                <p>Sort, filter, rename, reorder, add-column, and insert / delete row affordances are <strong>hidden
+                    or disabled when their callback is omitted</strong>. Column resizing always works.</p>
                 <div class="table-wrap">
                     <table class="param-table">
                         <thead>
@@ -829,12 +864,16 @@ export function App() {
                         <tr>
                             <td><span class="pname">onColumnResize</span></td>
                             <td class="ptype">(col: number, width: number) =&gt; void</td>
-                            <td>Column resize (drag / double-click auto-fit).</td>
+                            <td>Notified on every drag step and on double-click auto-fit (min 40px; auto-fit max 600px,
+                                measured from loaded rows). Resizing works without this callback.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onColumnRename</span></td>
                             <td class="ptype">(col: number, newName: string) =&gt; void</td>
-                            <td>Header rename. Omitting disables rename.</td>
+                            <td>Header rename by double-clicking the label (Enter commits, Esc cancels; blank or
+                                unchanged names are ignored). Omitting disables rename.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onColumnReorder</span></td>
@@ -846,12 +885,16 @@ export function App() {
                         <tr>
                             <td><span class="pname">onAddColumn</span></td>
                             <td class="ptype">(atCol: number) =&gt; void</td>
-                            <td>Add-column request. Omitting hides the add button.</td>
+                            <td>Add-column request; <code>atCol</code> is always <code>columns.length</code> (append).
+                                Omitting hides the add button.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onCellChange</span></td>
                             <td class="ptype">(edit: CellEdit) =&gt; void</td>
-                            <td>On each local edit.</td>
+                            <td>On each local edit, including undo / redo. <code>oldValue</code> is the cell's original
+                                (pre-first-edit) value, or <code>null</code> if unknown.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onDirtyChange</span></td>
@@ -861,26 +904,31 @@ export function App() {
                         <tr>
                             <td><span class="pname">onAppendRow</span></td>
                             <td class="ptype">(atRow: number, count?: number) =&gt; void | Promise&lt;void&gt;</td>
-                            <td>Append rows: Enter on the last row (<code>count = 1</code>), or a paste that runs
-                                past the last row (<code>count</code> = missing rows). Return a Promise and the grid
-                                waits for the row count to grow before pasting the rest.
+                            <td>Append rows: Enter on the last row (<code>count = 1</code>; fire-and-forget, the active
+                                cell stays put), or a paste that runs past the last row (<code>count</code> = missing
+                                rows). For paste, the grid awaits the return value, then waits up to 5&thinsp;s for the
+                                row count to grow. Not called in <code>readOnly</code>.
                             </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onInsertRow</span></td>
                             <td class="ptype">(atRow: number, pos: "above" | "below") =&gt; void</td>
-                            <td>Insert-row request.</td>
+                            <td>Insert-row request from the context menu; <code>atRow</code> is the active cell's row.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onDeleteRows</span></td>
                             <td class="ptype">(rows: number[]) =&gt; void</td>
-                            <td>Delete-rows request.</td>
+                            <td>Delete-rows request with the sorted, unique rows of every selected range. Rejected above
+                                100&thinsp;000 rows.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onAutoFill</span></td>
                             <td class="ptype">(p: { sourceRange; direction; toEnd }) =&gt; void</td>
                             <td>Fill-handle drag (all four directions; the grid applies the repeating pattern and
-                                notifies) / double-click (<code>toEnd: true</code>; the host fills to the end).
+                                notifies) / double-click (<code>toEnd: true</code>, <code>direction: "down"</code>; the
+                                host fills to the end).
                             </td>
                         </tr>
                         <tr>
@@ -903,7 +951,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">onError</span></td>
                             <td class="ptype">(err, ctx: { phase: "fetch" | "commit" | "clipboard" }) =&gt; void</td>
-                            <td>Fetch / commit / clipboard failure. A failed load also shows a built-in error overlay
+                            <td>Fetch or clipboard / CSV-export failure (<code>"commit"</code> is reserved and currently
+                                not emitted; validation rejections are not reported here). A failed load also shows a built-in error overlay
                                 with a Retry button; if some rows are already displayed, a small retry bar appears
                                 instead and retries only the chunks that failed.
                             </td>
@@ -919,7 +968,7 @@ export function App() {
                     notifies via <code>onSortChange</code>; the host updates <code>sort</code>. A plain click
                     <strong>replaces</strong> the sort with that column alone; <kbd>Shift</kbd>+click
                     <strong>adds</strong> the column to a multi-column sort. Array order is the multi-column
-                    priority.</p>
+                    priority; when more than one column is sorted, each sort button shows its priority number.</p>
                 <pre data-lang="tsx"><code>const [sort, setSort] = useState&lt;SortSpec[]&gt;([])
 
 &lt;VoxSheet columns={columns} totalRows={total} fetchRows={fetchRows}
@@ -930,7 +979,9 @@ export function App() {
                     gains a small <code>▾</code> picker; the chosen mode id rides along on <code>SortSpec.mode</code>,
                     and <strong>your backend decides what it means</strong> (the grid only carries the id, staying
                     transport-agnostic). Columns without <code>sortModes</code> are unchanged — no <code>mode</code> is
-                    sent, so the default is your backend's plain (text) ordering.</p>
+                    sent and the backend applies its default ordering. Picking a mode on an unsorted column adds it to
+                    the existing sort (no <kbd>Shift</kbd> needed); on a sorted column the picker also offers
+                    “Clear sort” (<code>labels.sortClear</code>).</p>
                 <pre data-lang="tsx"><code>const columns: Column[] = [
     { name: "code", sortModes: [
         { id: "text", label: "Text" },
@@ -971,10 +1022,12 @@ type FilterSpec = { column: string; operator: FilterOperator; value?: CellValue 
 
             <section id="editing">
                 <h2>Editing &amp; commit</h2>
-                <p>Edits first accumulate in a <strong>local layer</strong> (dirty highlight, <code>onCellChange</code>
-                    / <code>onDirtyChange</code> notifications). The host reads <code>getLocalEdits()</code> whenever it
-                    likes, resolves each <code>row</code> to a stable id via the <code>ids</code> received from <code>fetchRows</code>,
-                    persists, then calls <code>clearLocalEdits()</code>.</p>
+                <p>Edits first accumulate in a <strong>local layer</strong> (<code>onCellChange</code>
+                    / <code>onDirtyChange</code> notifications; dirty cells get the <code>vox-cell--dirty</code> class,
+                    but <code>--vox-color-dirty-bg</code> is transparent by default — set it to highlight them). The host
+                    reads <code>getLocalEdits()</code> whenever it likes, resolves each <code>row</code> to a stable id
+                    via the <code>ids</code> it received from <code>fetchRows</code>, persists, then calls
+                    <code>clearLocalEdits()</code>. Undo keeps up to 200 steps.</p>
                 <pre data-lang="tsx"><code>const ref = useRef&lt;VoxSheetHandle&gt;(null)
 
 async function save() {
@@ -988,21 +1041,27 @@ async function save() {
                 <pre data-lang="ts"><code>type CellEdit = { row: number; col: number; oldValue: CellValue; newValue: CellValue }</code></pre>
                 <p>The editor follows the column <code>type</code>: <code>select</code> / <code>boolean</code> edit via
                     a dropdown (choosing an option commits immediately; boolean cells also toggle with
-                    <kbd>Space</kbd>), <code>date</code> uses a native date input, <code>number</code> gets a decimal
-                    input mode, and everything else a text input. IME direct input is supported — starting a
+                    <kbd>Space</kbd>; typing a character on these cells opens the dropdown without using the character),
+                    <code>date</code> uses a native date input, <code>number</code> gets a decimal input mode, and
+                    everything else a text input. IME direct input is supported — starting a
                     composition on a cell opens the editor with the composed text. Typing (or committing a
                     composition) puts the caret after the inserted text; <kbd>F2</kbd> and double-click select the
                     whole value.</p>
-                <p>A value rejected by <code>Column.validate</code> keeps the editor open with the text you typed, so
-                    it can be fixed in place — Enter, Tab and clicking another cell do not leave the cell until the
-                    value is accepted (or <kbd>Esc</kbd> cancels).</p>
+                <p>Input is parsed by column type: empty input becomes <code>""</code> for string columns and
+                    <code>null</code> otherwise; numbers ignore commas (unparsable text stays a string); booleans accept
+                    <code>true/1/yes/y/✓</code> and <code>false/0/no/n</code>; dates are kept as the typed string.</p>
+                <p>A value rejected by <code>Column.validate</code> shows an error toast and keeps the editor open with
+                    the text you typed, so it can be fixed in place — Enter, Tab and clicking another cell do not leave
+                    the cell until the value is accepted (or <kbd>Esc</kbd> cancels). <code>validate</code> runs only
+                    when the editor commits, not on paste, autofill, Delete / cut, or the <kbd>Space</kbd> toggle.</p>
                 <p>Edits on rows that were never fetched have no known original value: undo drops the edit (revealing
                     whatever the server returns) instead of writing <code>null</code>, and
                     <code>getLocalEdits()</code> reports <code>oldValue: null</code> for them.</p>
                 <div class="note warn">
                     <div class="note-title">Local edits are discarded when the query changes</div>
                     Edits are keyed by display-row index, so when <code>sort</code> / <code>filters</code> /
-                    <code>search</code> / <code>columns</code> / <code>queryKey</code> change, the same index points at
+                    <code>search</code> / column names or order / <code>queryKey</code> change (compared by content;
+                    changing a column's type, format or width does not count), the same index points at
                     a different record. To prevent committing edits to the wrong rows, the grid clears edits and
                     undo history on those changes, closes an open editor, and fires
                     <code>onDirtyChange(false)</code>. To protect unsaved
@@ -1016,8 +1075,12 @@ async function save() {
                 <p>Selection is an array of Excel-like rectangular ranges. <code>onSelectionChange</code> reports the
                     ranges; <code>onSelectionStats</code> reports count, numeric count, sum, and average
                     (<code>sum</code> / <code>average</code> are <code>null</code> when there are no numbers). Stats are
-                    computed over <strong>loaded (cached) cells only</strong>; <code>partial: true</code> is set when
-                    the selection includes unloaded rows or exceeds the 100&thinsp;000-cell limit.</p>
+                    computed over <strong>loaded (cached) cells only</strong> (<code>count</code> is all selected
+                    cells); <code>partial: true</code> is set when the selection includes unloaded rows. Above
+                    100&thinsp;000 cells nothing is computed (<code>numericCount: 0</code>, <code>sum</code> /
+                    <code>average</code> null, <code>partial: true</code>).</p>
+                <p>Clicking or dragging row numbers selects whole rows, column headers select whole columns, and the
+                    top-left corner selects all.</p>
                 <pre data-lang="ts"><code>type CellAddress = { row: number; col: number }
 type Selection = { start: CellAddress; end: CellAddress }
 type SelectionStats = {
@@ -1029,15 +1092,20 @@ type SelectionStats = {
 }</code></pre>
                 <h3>Copy, paste &amp; export</h3>
                 <ul class="bullets">
-                    <li>Copy writes <strong>raw (unformatted) values</strong> as TSV, so pasting back never corrupts
-                        types.
+                    <li>Copy writes <strong>raw (unformatted) values</strong> as TSV (booleans as
+                        <code>true</code>/<code>false</code>), so pasting back never corrupts types. Multiple ranges are
+                        joined only when they share the same rows (side by side) or the same columns (stacked);
+                        otherwise only the active range is copied. CSV export follows the same rule.
                     </li>
-                    <li>Selections spanning unloaded rows are bulk-fetched before copying. Copies above 100&thinsp;000
-                        cells ask for confirmation via <code>platform.confirm</code>; a 1&thinsp;000&thinsp;000-cell
-                        hard cap applies.
+                    <li>Selections spanning unloaded rows are bulk-fetched before copying. Copies and exports above
+                        100&thinsp;000 cells ask for confirmation via <code>platform.confirm</code>; above
+                        1&thinsp;000&thinsp;000 cells they are refused.
                     </li>
                     <li><strong>Cut</strong> clears the cells only after the clipboard write succeeded, so a denied
                         write never loses data.
+                    </li>
+                    <li>Paste, cut, Delete, and autofill are refused above 100&thinsp;000 cells
+                        (<code>labels.selectionTooLarge</code>).
                     </li>
                     <li>Paste anchors at the top-left of the active selection and <strong>tiles</strong> the clipboard
                         data when the selection is an exact multiple of it (Excel-style). The pasted range becomes the
@@ -1053,9 +1121,11 @@ type SelectionStats = {
                         refetched.
                     </li>
                     <li>The context menu can export the selection as <strong>CSV</strong> via
-                        <code>platform.saveFile</code> (available in <code>readOnly</code> too, alongside Copy). Its
+                        <code>platform.saveFile</code> (<code>suggestedName: "selection.csv"</code>,
+                        <code>mimeType: "text/csv"</code>; available in <code>readOnly</code> too, alongside Copy). Its
                         Paste entry is disabled where the browser cannot read the clipboard;
-                        <kbd>Ctrl</kbd>+<kbd>V</kbd> still works.
+                        <kbd>Ctrl</kbd>+<kbd>V</kbd> still works. The menu is keyboard-operable (<kbd>↑</kbd>
+                        <kbd>↓</kbd> / <kbd>Enter</kbd> / <kbd>Esc</kbd>).
                     </li>
                 </ul>
             </section>
@@ -1064,9 +1134,11 @@ type SelectionStats = {
                 <h2>Autofill</h2>
                 <p>Dragging the fill handle at the bottom-right of the selection fills in <strong>any of the four
                     directions</strong> — the grid repeats the selection pattern and notifies via
-                    <code>onAutoFill</code>. <strong>Double-clicking</strong> the handle only notifies with
-                    <code>toEnd: true</code>; the extent and values of a fill-to-end are host-determined (they depend on
-                    your server/domain).</p>
+                    <code>onAutoFill</code>. Values are copied as-is (no series increment), non-editable cells are
+                    skipped, and the fill stops at the last row. <strong>Double-clicking</strong> the handle only
+                    notifies with <code>toEnd: true</code> and <code>direction: "down"</code>; the extent and values of
+                    a fill-to-end are host-determined (they depend on your server/domain). The fill handle is hidden in
+                    <code>readOnly</code>.</p>
                 <pre data-lang="ts"><code>onAutoFill={(p) =&gt; {
     // p.sourceRange: the source selection, p.direction: "down"|"up"|"left"|"right"
     // p.toEnd: true = double-click (the host performs the fill to the end)
@@ -1087,7 +1159,14 @@ type SelectionStats = {
                         <tr>
                             <td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> / <kbd>Tab</kbd> / <kbd>Enter</kbd>
                             </td>
-                            <td>Move between cells</td>
+                            <td>Move between cells (<kbd>Shift</kbd>+<kbd>Tab</kbd> moves left). While editing,
+                                <kbd>Enter</kbd> / <kbd>Tab</kbd> commit and move. <kbd>Enter</kbd> on the last row calls
+                                <code>onAppendRow(total, 1)</code>.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><kbd>Esc</kbd></td>
+                            <td>Cancel editing</td>
                         </tr>
                         <tr>
                             <td><kbd>Home</kbd> <kbd>End</kbd> / <kbd>PageUp</kbd> <kbd>PageDown</kbd></td>
@@ -1099,11 +1178,15 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>F2</kbd> / type directly</td>
-                            <td>Start editing / overwrite (IME direct input supported)</td>
+                            <td>Start editing / overwrite (IME direct input supported; on select / boolean cells, opens
+                                the dropdown)
+                            </td>
                         </tr>
                         <tr>
                             <td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td>
-                            <td>Clear the whole selection / empty the active cell and start editing</td>
+                            <td>Clear the whole selection (<code>""</code> for string columns, <code>null</code>
+                                otherwise; non-editable cells are skipped) / empty the active cell and start editing
+                            </td>
                         </tr>
                         <tr>
                             <td><kbd>Space</kbd></td>
@@ -1122,7 +1205,7 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>Shift</kbd>+arrows / <kbd>Shift</kbd>+click</td>
-                            <td>Extend the selection</td>
+                            <td>Extend the selection (<kbd>Shift</kbd> with Home / End / Page keys does not extend)</td>
                         </tr>
                         <tr>
                             <td><kbd>Ctrl</kbd>+click</td>
@@ -1133,8 +1216,9 @@ type SelectionStats = {
                 </div>
                 <p>Navigation scrolls to follow both vertically and horizontally, and drag-selection / fill auto-scroll
                     at the viewport edges. IME is committed on <code>compositionend</code>. In <code>readOnly</code>
-                    mode only copy, select-all, and navigation (including Home/End/Page keys) are active — the header
-                    sort and filter buttons stay available, since they are read operations.</p>
+                    mode only copy, select-all, and navigation (including Home/End/Page keys) are active from the
+                    keyboard. See <a href="#props-behavior"><code>readOnly</code></a> for what stays available with the
+                    mouse.</p>
             </section>
 
             <section id="frozen-rows">
@@ -1197,11 +1281,15 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><span class="pname">scrollToCell(row, col)</span></td>
-                            <td>Scroll to the given cell.</td>
+                            <td>Scroll to the given cell (the horizontal position does not account for frozen
+                                columns).
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">focusCell(row, col)</span></td>
-                            <td>Focus the given cell.</td>
+                            <td>Make the cell active and selected and focus the grid. Does not scroll — pair it with
+                                <code>scrollToCell</code>.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">getSelection()</span></td>
@@ -1209,11 +1297,12 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><span class="pname">setSelection(sel)</span></td>
-                            <td>Set the selection.</td>
+                            <td>Set the selection (the active cell does not move).</td>
                         </tr>
                         <tr>
                             <td><span class="pname">startEdit(row, col)</span></td>
-                            <td>Begin editing the given cell.</td>
+                            <td>Begin editing the given cell (no-op on non-editable cells or in <code>readOnly</code>).
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">getLocalEdits()</span></td>
@@ -1229,7 +1318,7 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><span class="pname">invalidate()</span></td>
-                            <td>Drop the cache and refetch (explicit refresh).</td>
+                            <td>Drop the cache and refetch (explicit refresh). Local edits are kept.</td>
                         </tr>
                         </tbody>
                     </table>
@@ -1243,22 +1332,36 @@ type SelectionStats = {
                     Dark mode follows <code>prefers-color-scheme</code> and can be forced via the <code>theme</code>
                     prop.</p>
                 <pre data-lang="css"><code>.vox-sheet {
-    --vox-row-height: 32px;
-    --vox-color-accent: #06c755;
+    --vox-cell-padding-x: 8px;
+    --vox-header-font-weight: 700;
 }</code></pre>
                 <div class="note warn">
                     <div class="note-title">Where to override variables</div>
                     The <code>--vox-*</code> variables are declared on the <code>.vox-sheet</code> root, not
                     <code>:root</code>. Overriding them on <code>:root</code> has no effect — scope your overrides to
-                    <code>.vox-sheet</code> (or a wrapper class), as shown above.
+                    <code>.vox-sheet</code> (or a wrapper class), as shown above, and load your CSS after voxsheet's
+                    stylesheet.
                 </div>
                 <ul class="bullets">
-                    <li><code>density</code> switches row height and font together (<code>compact</code> /
-                        <code>normal</code> / <code>comfortable</code>).
+                    <li><strong>Row height, font size, and row-number width come from props</strong>, because the grid
+                        writes <code>--vox-row-height</code> / <code>--vox-font-size</code> /
+                        <code>--vox-row-header-width</code> inline. Use <code>rowHeight</code>, <code>density</code>,
+                        and <code>rowHeaderWidth</code>; to change only the font size, use
+                        <code>style={{ "--vox-font-size": "14px" }}</code>. Stylesheet overrides of these are ignored.
                     </li>
-                    <li><code>rowHeight</code> takes precedence over <code>density</code>.</li>
-                    <li><code>theme</code> sets the <code>data-vox-theme</code> attribute (<code>light</code> / <code>dark</code>
-                        / <code>system</code>).
+                    <li><strong>Colors in dark mode:</strong> the library redefines the color variables under
+                        <code>.vox-sheet[data-vox-theme="dark"]</code> and
+                        <code>@media (prefers-color-scheme: dark) { .vox-sheet:not([data-vox-theme="light"]) }</code>,
+                        which beat a plain <code>.vox-sheet</code> rule. To restyle dark mode, repeat your overrides
+                        under both selectors.
+                    </li>
+                    <li><code>--vox-color-accent</code> only colors the column drag / drop indicator; selection uses
+                        <code>--vox-color-selection-bg</code> / <code>--vox-color-selection-border</code> /
+                        <code>--vox-color-active-border</code>.
+                    </li>
+                    <li><code>theme</code>: <code>"light"</code> / <code>"dark"</code> set the
+                        <code>data-vox-theme</code> attribute; <code>"system"</code> leaves it unset, so
+                        <code>.vox-sheet[data-vox-theme="dark"]</code> does not match OS dark mode.
                     </li>
                 </ul>
             </section>
@@ -1275,7 +1378,12 @@ type SelectionStats = {
         contextPaste: "Paste",
     }}
 /&gt;</code></pre>
-                <p>See <code>VoxLabels</code> in the <a href="#types">type reference</a> for the full list of keys.</p>
+                <p>See <code>VoxLabels</code> in the <a href="#types">type reference</a> for the full list of keys. The
+                    English defaults are exported as <code>DEFAULT_LABELS</code>. The <code>confirmLargeCopy*</code>
+                    labels are used for large CSV exports too.</p>
+                <p>These strings are English-only and not covered by <code>labels</code>: the validation toast "Invalid
+                    value", the header button titles "Filter" / "Sort" / "Add column", the aria-labels "Filter
+                    {name}" / "Sort {name}", and the boolean editor options "true" / "false".</p>
             </section>
 
             <section id="icons">
@@ -1287,18 +1395,26 @@ type SelectionStats = {
     }}
 /&gt;</code></pre>
                 <p>Replaceable keys: <code>sortAscending</code> / <code>sortDescending</code> /
-                    <code>sortUnsorted</code> / <code>filter</code> / <code>filterActive</code>.</p>
+                    <code>sortUnsorted</code> / <code>filter</code> / <code>filterActive</code>. The built-in set is
+                    exported as <code>DEFAULT_ICONS</code>.</p>
             </section>
 
             <section id="platform">
                 <h2>Platform adapter</h2>
                 <p>Inject implementations for clipboard, toast notifications, confirmation dialogs, and file saving.
-                    When omitted, the grid falls back to standard browser behavior. <code>confirm</code> is used for
-                    large-copy confirmation (above 100&thinsp;000 cells) and <code>saveFile</code> for the context
-                    menu's CSV export. The built-in toast / modal follow the <code>theme</code> prop and dark mode.</p>
+                    When omitted, the grid falls back to <code>navigator.clipboard</code>, built-in toasts and a confirm
+                    modal (appended to <code>document.body</code>), and a link download. <code>confirm</code> is used
+                    when copying or exporting more than 100&thinsp;000 cells, and <code>saveFile</code> for the context
+                    menu's CSV export. The built-in confirm modal follows the <code>theme</code> prop and dark mode;
+                    toasts use fixed colors.</p>
+                <p>A custom <code>notify</code> must return an id and honor <code>opts</code>: the grid shows a
+                    <code>"loading"</code> toast during bulk fetches and dismisses it with
+                    <code>notify("success", "", { id, durationMs: 1 })</code>. If <code>opts.id</code> is ignored, that
+                    toast never closes.</p>
                 <pre data-lang="tsx"><code>&lt;VoxSheet ...
     platform={{
-        notify: (kind, message) =&gt; { showToast(kind, message); return id },
+        notify: (kind, message, opts) =&gt;
+            myToast.show({ id: opts?.id, kind, message, durationMs: opts?.durationMs }), // returns the id
         confirm: async ({ message }) =&gt; window.confirm(message),
         clipboard: {
             readText: () =&gt; navigator.clipboard.readText(),
@@ -1310,14 +1426,16 @@ type SelectionStats = {
 
             <section id="types">
                 <h2>Type reference</h2>
-                <p>The main public types.</p>
+                <p>The main public types. Also exported: <code>Column</code>, <code>ColumnFormat</code>,
+                    <code>Query</code>, <code>FetchResult</code>, <code>FetchRowsFn</code>, <code>VoxSheetHandle</code>,
+                    <code>VoxSheetProps</code> (covered above), and the values <code>DEFAULT_LABELS</code> /
+                    <code>DEFAULT_ICONS</code>.</p>
                 <pre data-lang="ts"><code>type CellValue = string | number | boolean | null
 type ColumnType = "string" | "number" | "date" | "boolean" | "select"
 type ColumnAlign = "left" | "right" | "center"
 type SelectOption = { value: CellValue; label?: string }   // choices for type "select"
 
 type SortDirection = "asc" | "desc"
-type SortMode = { id: string; label: string }
 type SortSpec = { column: string; direction: SortDirection; mode?: string }
 
 type FilterOperator =
@@ -1336,6 +1454,7 @@ type SelectionStats = {
 
 type CellEdit = { row: number; col: number; oldValue: CellValue; newValue: CellValue }
 type CellContext = { row: number; col: number; value: CellValue; column: Column }
+type EditAction = { edits: CellEdit[] }   // one undo step (paste / autofill / cut)
 
 // Built-in UI strings
 type VoxLabels = {
@@ -1356,10 +1475,15 @@ type VoxLabels = {
 type IconName =
     "sortAscending" | "sortDescending" | "sortUnsorted" | "filter" | "filterActive"
 type IconProps = { size?: number; className?: string }
-type Icons = Partial&lt;Record&lt;IconName, (props: IconProps) =&gt; ReactElement&gt;&gt;
+type IconRenderer = (props: IconProps) =&gt; ReactElement
+type Icons = Partial&lt;Record&lt;IconName, IconRenderer&gt;&gt;
 
 // Platform
 type ToastKind = "loading" | "success" | "error" | "info"
+type ConfirmOptions = {
+    title?: string; message: string
+    confirmLabel?: string; cancelLabel?: string
+}
 type PlatformAdapter = {
     clipboard?: {
         readText?: () =&gt; Promise&lt;string&gt;
@@ -1367,8 +1491,7 @@ type PlatformAdapter = {
     }
     notify?: (kind: ToastKind, message: string,
         opts?: { id?: string; durationMs?: number }) =&gt; string
-    confirm?: (opts: { title?: string; message: string;
-        confirmLabel?: string; cancelLabel?: string }) =&gt; Promise&lt;boolean&gt;
+    confirm?: (opts: ConfirmOptions) =&gt; Promise&lt;boolean&gt;
     saveFile?: (opts: { suggestedName: string; mimeType?: string;
         data: string | Blob }) =&gt; Promise&lt;void&gt;
 }</code></pre>
@@ -1383,8 +1506,13 @@ type PlatformAdapter = {
                             moderate for very wide tables.
                         </li>
                         <li>RTL layout (the <code>dir</code> prop) is planned.</li>
+                        <li>Custom cell renderers — cells show formatted text only.</li>
+                        <li>A few built-in strings are English-only (see <a href="#i18n">i18n</a>).</li>
                     </ul>
                 </div>
+                <p>Built-in limits: chunks of 200 rows (fetched with an 80&thinsp;ms debounce, up to 64 chunks
+                    cached), bulk fetches of 2&thinsp;000 rows, undo depth 200, and the 100&thinsp;000 / 1&thinsp;000&thinsp;000-cell
+                    limits described under <a href="#selection">Selection</a>.</p>
                 <p>Header buttons whose callback is omitted are hidden (by design).</p>
             </section>
 
