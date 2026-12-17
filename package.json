@@ -1,6 +1,6 @@
 {
     "name": "@lembryo/voxsheet",
-    "version": "1.3.1",
+    "version": "1.3.2",
     "description": "Virtual-scrolling React spreadsheet / data grid for millions of rows — Excel-like selection, editing, autofill, clipboard, and column resize, with host-controlled (server-driven) sort, filter, and search. TypeScript-first, MIT.",
     "license": "MIT",
     "author": "mao <mao.lembryo@gmail.com>",
@@ -38,18 +38,18 @@
         "react-dom": "^18.0.0 || ^19.0.0"
     },
     "devDependencies": {
-        "@testing-library/jest-dom": "6.10.0",
-        "@testing-library/react": "16.3.2",
-        "@types/node": "24.13.3",
-        "@types/react": "19.2.18",
-        "@types/react-dom": "19.2.5",
-        "@vitejs/plugin-react": "4.7.0",
-        "jsdom": "25.0.1",
-        "react": "19.2.8",
-        "react-dom": "19.2.8",
-        "typescript": "5.9.3",
-        "vite": "7.3.6",
-        "vitest": "2.1.9"
+        "@testing-library/jest-dom": "8.0.0",
+        "@testing-library/react": "16.3.3",
+        "@types/node": "26.6.12",
+        "@types/react": "19.3.4",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.1",
+        "jsdom": "31.3.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "typescript": "6.0.3",
+        "vite": "8.4.4",
+        "vitest": "5.1.2"
     },
     "publishConfig": {
         "access": "public"
