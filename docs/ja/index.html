@@ -1,52 +1,52 @@
 <!doctype html>
 <html data-lang="ja" lang="ja">
 <head>
-    <meta charset="utf-8"/>
-    <meta content="width=device-width, initial-scale=1" name="viewport"/>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
     <title>voxsheet — 数百万行対応の React スプレッドシート／データグリッド | @lembryo/voxsheet ドキュメント</title>
     <meta
         content="@lembryo/voxsheet は仮想スクロールで数百万行を滑らかに描画する React 製スプレッドシート／データグリッド。Excel 風の選択・編集・オートフィル・コピペ・列リサイズ、サーバ駆動のソート／フィルタ／検索に対応。TypeScript ファースト・MIT ライセンス。インストールから API まで日本語で解説。"
-        name="description"/>
+        name="description" />
     <meta
         content="voxsheet, React スプレッドシート, React データグリッド, 仮想スクロール, virtual scroll, data grid, spreadsheet component, Excel 風グリッド, オートフィル, TypeScript, 大量データ, サーバサイド, MIT"
-        name="keywords"/>
-    <meta content="mao" name="author"/>
-    <meta content="index, follow, max-image-preview:large, max-snippet:-1" name="robots"/>
-    <meta content="#06c755" name="theme-color"/>
-    <meta content="notranslate" name="google"/>
+        name="keywords" />
+    <meta content="mao" name="author" />
+    <meta content="index, follow, max-image-preview:large, max-snippet:-1" name="robots" />
+    <meta content="#06c755" name="theme-color" />
+    <meta content="notranslate" name="google" />
 
-    <link href="https://lembryo.github.io/voxsheet/ja/" rel="canonical"/>
-    <link href="https://lembryo.github.io/voxsheet/ja/" hreflang="ja" rel="alternate"/>
-    <link href="https://lembryo.github.io/voxsheet/en/" hreflang="en" rel="alternate"/>
-    <link href="https://lembryo.github.io/voxsheet/" hreflang="x-default" rel="alternate"/>
+    <link href="https://lembryo.github.io/voxsheet/ja/" rel="canonical" />
+    <link href="https://lembryo.github.io/voxsheet/ja/" hreflang="ja" rel="alternate" />
+    <link href="https://lembryo.github.io/voxsheet/en/" hreflang="en" rel="alternate" />
+    <link href="https://lembryo.github.io/voxsheet/" hreflang="x-default" rel="alternate" />
 
     <!-- Open Graph -->
-    <meta content="website" property="og:type"/>
-    <meta content="@lembryo/voxsheet" property="og:site_name"/>
-    <meta content="ja_JP" property="og:locale"/>
-    <meta content="en_US" property="og:locale:alternate"/>
-    <meta content="voxsheet — 数百万行対応の React スプレッドシート／データグリッド" property="og:title"/>
+    <meta content="website" property="og:type" />
+    <meta content="@lembryo/voxsheet" property="og:site_name" />
+    <meta content="ja_JP" property="og:locale" />
+    <meta content="en_US" property="og:locale:alternate" />
+    <meta content="voxsheet — 数百万行対応の React スプレッドシート／データグリッド" property="og:title" />
     <meta
         content="仮想スクロールで数百万行を滑らかに描画する React 製スプレッドシート。Excel 風の編集・オートフィル・サーバ駆動のソート／フィルタ／検索に対応。TypeScript ファースト・MIT。"
-        property="og:description"/>
-    <meta content="https://lembryo.github.io/voxsheet/ja/" property="og:url"/>
-    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" property="og:image"/>
-    <meta content="image/jpeg" property="og:image:type"/>
-    <meta content="1200" property="og:image:width"/>
-    <meta content="630" property="og:image:height"/>
+        property="og:description" />
+    <meta content="https://lembryo.github.io/voxsheet/ja/" property="og:url" />
+    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" property="og:image" />
+    <meta content="image/jpeg" property="og:image:type" />
+    <meta content="1200" property="og:image:width" />
+    <meta content="630" property="og:image:height" />
     <meta content="@lembryo/voxsheet — 仮想スクロール対応の React スプレッドシート／データグリッド"
-          property="og:image:alt"/>
+          property="og:image:alt" />
 
     <!-- Twitter Card -->
-    <meta content="summary_large_image" name="twitter:card"/>
-    <meta content="voxsheet — 数百万行対応の React スプレッドシート／データグリッド" name="twitter:title"/>
+    <meta content="summary_large_image" name="twitter:card" />
+    <meta content="voxsheet — 数百万行対応の React スプレッドシート／データグリッド" name="twitter:title" />
     <meta
         content="仮想スクロールで数百万行を滑らかに描画する React 製スプレッドシート。Excel 風編集・オートフィル・サーバ駆動のソート／フィルタ／検索。MIT ライセンス。"
-        name="twitter:description"/>
-    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" name="twitter:image"/>
+        name="twitter:description" />
+    <meta content="https://lembryo.github.io/voxsheet/og-image.jpg" name="twitter:image" />
 
-    <link href="../favicon.png" rel="icon" type="image/png"/>
-    <link href="../styles.css" rel="stylesheet"/>
+    <link href="../favicon.png" rel="icon" type="image/png" />
+    <link href="../styles.css" rel="stylesheet" />
 
     <script type="application/ld+json">
         {
@@ -57,7 +57,7 @@
             "description": "仮想スクロールで数百万行を滑らかに描画する React 製スプレッドシート／データグリッドコンポーネント。Excel 風の選択・編集・オートフィル・コピー＆ペースト・列リサイズ、サーバ駆動のソート／フィルタ／検索に対応。",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Web",
-            "softwareVersion": "1.3.0",
+            "softwareVersion": "1.3.2",
             "programmingLanguage": "TypeScript",
             "url": "https://lembryo.github.io/voxsheet/",
             "downloadUrl": "https://www.npmjs.com/package/@lembryo/voxsheet",
@@ -86,7 +86,7 @@
     <a class="brand" href="./">
         <span class="logo">V</span>
         <span>voxsheet</span>
-        <span class="ver">v1.3.0</span>
+        <span class="ver">v1.3.2</span>
     </a>
     <span class="spacer"></span>
     <div class="lang-switch">
@@ -222,7 +222,7 @@
                     <li><strong>サーバ駆動が前提</strong> — ソート・フィルタ・検索・ページングを <code>fetchRows</code>
                         経由でバックエンドに委譲。巨大データでも可視範囲だけを取得します。
                     </li>
-                    <li><strong>React ネイティブ / DOM ベース</strong> — hooks・controlled props・JSX セル。Canvas
+                    <li><strong>React ネイティブ / DOM ベース</strong> — hooks・controlled props。Canvas
                         実装と異なり、通常の DOM で拡張・検査・アクセシビリティを扱えます。
                     </li>
                     <li><strong>TypeScript ファースト・外部 CSS 不使用・peer 依存</strong> — 既存のビルドやテーマに溶け込みやすい。
@@ -266,7 +266,8 @@
                 </div>
                 <div class="note">
                     <div class="note-title">選び方の目安</div>
-                    行グループ・ピボット・列固定など<strong>機能の幅や成熟度</strong>は専業の大規模グリッド（AG Grid
+                    行グループ・ピボット・カスタムセル描画など<strong>機能の幅や成熟度</strong>は専業の大規模グリッド（AG
+                    Grid
                     等）が先行します。voxsheet は<strong>「React で、無償で、Excel
                     風編集とサーバ駆動を素直に使いたい」</strong>用途に向いています。完全にフレームワーク非依存が必要なら
                     Web Component 系（RevoGrid 等）も選択肢です。
@@ -336,7 +337,8 @@ export function App() {
                 <div class="note">
                     <div class="note-title">ポイント</div>
                     ヘッダのボタンは<strong>対応するコールバックを渡したときだけ表示</strong>されます。たとえばソートボタンは
-                    <code>onSortChange</code> を渡したときのみ現れます。
+                    <code>onSortChange</code> を渡したときのみ現れます。<br />
+                    グリッドは親要素の高さいっぱいに広がります（<code>height: 100%</code>）。親要素に高さを与えてください。
                 </div>
             </section>
 
@@ -423,7 +425,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">ids</span><span class="req">必須</span></td>
                             <td class="ptype">number[]</td>
-                            <td>各行の安定 ID。編集コミット時に行→ID 解決に使う。</td>
+                            <td>各行の安定 ID。グリッド自身は使わず、<code>CellEdit</code> にも入りません。ホストが
+                                「行 → ID」の対応を持ち、編集のコミットに使います。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">ordinals</span><span class="req">必須</span></td>
@@ -437,7 +441,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">total</span><span class="opt">任意</span></td>
                             <td class="ptype">number</td>
-                            <td>フィルタ/検索適用後の総件数。スクロールバーと同期する（毎回返すのが望ましい）。</td>
+                            <td>フィルタ/検索適用後の総件数。スクロールバーと同期する（毎回返すのが望ましい）。返した値は
+                                <code>totalRows</code> prop より優先されます。
+                            </td>
                         </tr>
                         </tbody>
                     </table>
@@ -450,7 +456,9 @@ export function App() {
                 <pre data-lang="ts"><code>type FetchRowsFn = (query: Query, signal: AbortSignal) =&gt; Promise&lt;FetchResult&gt;</code></pre>
                 <div class="note warn">
                     <div class="note-title">注意</div>
-                    <code>fetchRows</code> は <code>useCallback</code> 等で<strong>安定した参照</strong>にしてください。毎レンダーで新しい関数を渡すと不要な再取得が発生します。
+                    <code>fetchRows</code> は <code>useCallback</code> 等で<strong>安定した参照</strong>にしてください。
+                    参照が変わっても取得済みのデータ（キャッシュ）は捨てられず、取得の待ち時間がやり直されるだけです。
+                    取得条件を変えたときは <code>queryKey</code> を変えるか <code>invalidate()</code> を呼んでください。
                 </div>
             </section>
 
@@ -488,7 +496,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">width</span><span class="opt">任意</span></td>
                             <td class="ptype">number</td>
-                            <td>既定 <code>defaultColumnWidth</code>。ユーザーリサイズは列名キーで記憶。</td>
+                            <td>既定 <code>defaultColumnWidth</code>。ユーザーリサイズは列名キーで記憶し、その後に
+                                <code>width</code> を変えても利用者が決めた幅が優先されます。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">format</span><span class="opt">任意</span></td>
@@ -503,7 +513,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">validate</span><span class="opt">任意</span></td>
                             <td class="ptype">(value, ctx) =&gt; boolean | string</td>
-                            <td><code>false</code> または文字列（エラーメッセージ）で却下。</td>
+                            <td><code>false</code> または文字列（エラーメッセージ）で却下。エディタで確定したときだけ呼ばれます。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">sortModes</span><span class="opt">任意</span></td>
@@ -528,8 +539,10 @@ export function App() {
                 <h3>select（ドロップダウン）列</h3>
                 <p><code>type: "select"</code> と <code>options</code> を宣言すると、セルは一致する option の
                     <code>label</code>（無ければ実値）を表示し、編集はドロップダウンになります（選択で即コミット）。
-                    ペースト／オートフィルの文字列は <code>String(value)</code> 一致で option の実値に解決され、一致しない場合は
-                    raw 文字列のまま保持して <code>validate</code> に委ねます。ワイヤ上の値は通常の
+                    セル上で文字キーを押すとドロップダウンが開きます（打った文字は入りません）。
+                    貼り付けた文字列は option の値（<code>String(value)</code>
+                    一致）で実値に解決されます。<code>label</code>
+                    では解決しません。一致しない場合は raw 文字列のまま保持します。オートフィルは元セルの値をそのまま写します。ワイヤ上の値は通常の
                     <code>CellValue</code> のままなので、バックエンドのソート／フィルタ／保存は変わりません。</p>
                 <pre data-lang="tsx"><code>const columns: Column[] = [
     {
@@ -557,6 +570,20 @@ export function App() {
 
 // 関数で完全カスタム
 { name: "status", format: (v) =&gt; (v === 1 ? "有効" : "無効") }</code></pre>
+                <ul class="bullets">
+                    <li>関数の <code>format</code> には <code>null</code> も渡ります（読み込み中の行も <code>null</code>）。
+                    </li>
+                    <li><code>{ kind: "number" }</code> は値が数値のときだけ効きます。</li>
+                    <li><code>Intl</code> のロケールはブラウザの既定です（指定する手段はありません）。</li>
+                    <li>日付だけの ISO 文字列（例: <code>"2024-04-01"</code>）は UTC として解釈されるため、<code>{ kind:
+                        "date" }</code> では <code>timeZone: "UTC"</code> を指定すると日付がずれません。
+                    </li>
+                    <li><code>format</code> が無いときの表示: boolean は <code>true</code> で ✓・<code>false</code>
+                        で空欄、date
+                        は文字列ならそのまま・epoch ミリ秒なら <code>YYYY-MM-DD</code>。
+                    </li>
+                    <li>整形は表示だけです。コピーやエクスポートは整形前の値を書き出します。</li>
+                </ul>
             </section>
 
             <section id="column-edit">
@@ -595,7 +622,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">totalRows</span><span class="req">必須</span></td>
                             <td class="ptype">number</td>
-                            <td>総行数。<code>FetchResult.total</code> で同期する。未確定なら <code>0</code>
+                            <td>総行数の初期値。レスポンスに <code>FetchResult.total</code> があればそちらが優先されるので、
+                                ホストが更新しなくても追従します。未確定なら <code>0</code>
                                 でよい（先頭チャンクを取得して総数を確定します）。
                             </td>
                         </tr>
@@ -607,7 +635,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">queryKey</span><span class="opt">任意</span></td>
                             <td class="ptype">unknown</td>
-                            <td>ホスト独自クエリ入力の無効化キー。変化でキャッシュを破棄して再取得。</td>
+                            <td>ホスト独自クエリ入力の無効化キー。変化（内容を JSON で比較）でキャッシュを破棄して再取得し、
+                                未コミット編集と Undo/Redo も破棄します。
+                            </td>
                         </tr>
                         </tbody>
                     </table>
@@ -634,7 +664,10 @@ export function App() {
                         <tr>
                             <td><span class="pname">density</span><span class="opt">任意</span></td>
                             <td class="ptype">"compact" | "normal" | "comfortable"</td>
-                            <td>フォントと行高をセットで切替。既定 <code>"normal"</code>。</td>
+                            <td>フォントと行高をセットで切替。compact=行高 22px/文字
+                                12px、normal=28/13、comfortable=34/15。既定
+                                <code>"normal"</code>。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">defaultColumnWidth</span><span class="opt">任意</span></td>
@@ -649,7 +682,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">autoRowHeaderWidth</span><span class="opt">任意</span></td>
                             <td class="ptype">boolean</td>
-                            <td>ガター幅を <code>totalRows</code> の桁数から自動フィット（52〜120px）。既定
+                            <td>ガター幅を <code>totalRows</code> prop の桁数から自動フィット（52〜120px。<code>FetchResult.total</code>
+                                は見ません）。既定
                                 <code>true</code>。<code>false</code> で従来互換の固定 52px。1.2.0 で対応。
                             </td>
                         </tr>
@@ -670,7 +704,11 @@ export function App() {
                         <tr>
                             <td><span class="pname">theme</span><span class="opt">任意</span></td>
                             <td class="ptype">"light" | "dark" | "system"</td>
-                            <td><code>data-vox-theme</code> を設定。既定 <code>"system"</code>。</td>
+                            <td><code>"light"</code> / <code>"dark"</code> のときだけルートに
+                                <code>data-vox-theme</code>
+                                を付けます。<code>"system"</code>（既定）では付けず、<code>prefers-color-scheme</code>
+                                に従います。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">className</span><span class="opt">任意</span></td>
@@ -680,7 +718,9 @@ export function App() {
                         <tr>
                             <td><span class="pname">style</span><span class="opt">任意</span></td>
                             <td class="ptype">CSSProperties</td>
-                            <td>ルート要素のインラインスタイル。</td>
+                            <td>ルート要素のインラインスタイル。グリッドが書き込む <code>--vox-row-height</code> /
+                                <code>--vox-font-size</code> / <code>--vox-row-header-width</code> より後に適用されます。
+                            </td>
                         </tr>
                         </tbody>
                     </table>
@@ -702,7 +742,10 @@ export function App() {
                         <tr>
                             <td><span class="pname">readOnly</span><span class="opt">任意</span></td>
                             <td class="ptype">boolean</td>
-                            <td>編集 UI を無効化（コピー・選択・ナビ、ヘッダの並べ替え／絞り込みは可）。</td>
+                            <td>セルの編集を無効化。コピー・選択・ナビ・CSV 書き出し・列幅変更、ヘッダの並べ替え／絞り込みは使えます。
+                                ヘッダ名の変更・列の並べ替え・列の追加も、コールバックがあれば使えます。フィルハンドル・貼り付け／切り取り／消去・Undo/Redo・
+                                最下行 Enter の <code>onAppendRow</code>・行の挿入／削除は出ません。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">sort</span><span class="opt">任意</span></td>
@@ -727,7 +770,7 @@ export function App() {
                         <tr>
                             <td><span class="pname">currentSearchHit</span><span class="opt">任意</span></td>
                             <td class="ptype">CellAddress | null</td>
-                            <td>現在ヒット。変化でスクロールする。</td>
+                            <td>現在ヒット。変化したとき、表示範囲外なら縦方向にスクロールする（横はスクロールしない）。</td>
                         </tr>
                         </tbody>
                     </table>
@@ -778,7 +821,8 @@ export function App() {
 
             <section id="props-events">
                 <h3>イベント（コールバック）</h3>
-                <p>ボタンや操作系の affordance は、<strong>対応するコールバックが未指定だと非表示・無効</strong>になります。
+                <p>ボタンや操作系の affordance は、<strong>対応するコールバックが未指定だと非表示・無効</strong>になります
+                    （例外: 列幅の変更は <code>onColumnResize</code> が無くても使えます）。
                 </p>
                 <div class="table-wrap">
                     <table class="param-table">
@@ -806,12 +850,16 @@ export function App() {
                         <tr>
                             <td><span class="pname">onColumnResize</span></td>
                             <td class="ptype">(col: number, width: number) =&gt; void</td>
-                            <td>列幅変更（ドラッグ／ダブルクリック自動フィット）。</td>
+                            <td>列幅変更の通知（境界のドラッグ／ダブルクリックで自動フィット 40〜600px）。未指定でもリサイズでき、
+                                幅は列名キーで保持されます。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onColumnRename</span></td>
                             <td class="ptype">(col: number, newName: string) =&gt; void</td>
-                            <td>ヘッダ名編集。未指定でリネーム無効。</td>
+                            <td>ヘッダ名のダブルクリックで名前を編集（Enter 確定／Esc
+                                取消。空や同じ名前は通知しない）。未指定でリネーム無効。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onColumnReorder</span></td>
@@ -823,12 +871,15 @@ export function App() {
                         <tr>
                             <td><span class="pname">onAddColumn</span></td>
                             <td class="ptype">(atCol: number) =&gt; void</td>
-                            <td>列追加要求。未指定で追加ボタン非表示。</td>
+                            <td>ヘッダ右端の「＋」ボタンでの列追加要求。<code>atCol</code> は常に
+                                <code>columns.length</code>（末尾）。未指定で非表示。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onCellChange</span></td>
                             <td class="ptype">(edit: CellEdit) =&gt; void</td>
-                            <td>ローカル編集の都度。</td>
+                            <td>ローカル編集の都度（Undo/Redo でも呼ばれる）。<code>oldValue</code> は直前の値ではなく、編集前の元の値。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onDirtyChange</span></td>
@@ -838,19 +889,26 @@ export function App() {
                         <tr>
                             <td><span class="pname">onAppendRow</span></td>
                             <td class="ptype">(atRow: number, count?: number) =&gt; void | Promise&lt;void&gt;</td>
-                            <td>行追加の要求。最下行 Enter は <code>count = 1</code>、貼り付けが最終行を超えたときは
-                                不足行数。Promise を返すと、行数が増えるのを待ってから残りを貼り付けます。
+                            <td>行追加の要求。編集していないときの最下行 Enter は <code>count = 1</code>（readOnly
+                                では呼ばれない）、
+                                貼り付けが最終行を超えたときは不足行数。貼り付けでは戻り値（Promise なら完了）を待ち、さらに総行数が増えるのを
+                                最大 5 秒待ってから貼り付けます。
                             </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onInsertRow</span></td>
                             <td class="ptype">(atRow: number, pos: "above" | "below") =&gt; void</td>
-                            <td>行挿入要求。</td>
+                            <td>
+                                行挿入要求。指定するとコンテキストメニューに「上に挿入／下に挿入」が出ます（<code>atRow</code>
+                                はアクティブセルの行）。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onDeleteRows</span></td>
                             <td class="ptype">(rows: number[]) =&gt; void</td>
-                            <td>行削除要求。</td>
+                            <td>行削除要求。指定するとコンテキストメニューに「行を削除」が出ます。<code>rows</code>
+                                は選択範囲の行（重複なし・昇順）。10 万行を超えると拒否します。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">onAutoFill</span></td>
@@ -877,7 +935,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">onError</span></td>
                             <td class="ptype">(err, ctx: { phase: "fetch" | "commit" | "clipboard" }) =&gt; void</td>
-                            <td>取得／コミット／クリップボード操作の失敗。取得失敗時は再試行ボタン付きの
+                            <td>取得（<code>fetch</code>）とクリップボード／CSV 書き出し（<code>clipboard</code>）の失敗。
+                                <code>commit</code> は型にありますが、コミットはホストが行うためグリッドからは発火しません。取得失敗時は再試行ボタン付きの
                                 エラーオーバーレイも内蔵表示。すでに行が表示されている場合は、代わりに小さな再試行バーを出し
                                 失敗したチャンクだけ取り直します。
                             </td>
@@ -892,7 +951,8 @@ export function App() {
                 <p>ソートは controlled です。グリッドはヘッダのソートボタンで <code>none → asc → desc → none</code>
                     をトグルし <code>onSortChange</code> で通知、ホストが <code>sort</code> を更新します。
                     通常クリックは<strong>その列だけのソートに置換</strong>し、<kbd>Shift</kbd>+クリックで既存ソートに
-                    <strong>追加</strong>します（多列ソート）。配列の順序が多列ソートの優先順位です。</p>
+                    <strong>追加</strong>します（多列ソート）。配列の順序が多列ソートの優先順位です。
+                    2 列以上でソートしているときは、ソートボタンに優先順位の番号が出ます。</p>
                 <pre data-lang="tsx"><code>const [sort, setSort] = useState&lt;SortSpec[]&gt;([])
 
 &lt;VoxSheet columns={columns} totalRows={total} fetchRows={fetchRows}
@@ -904,6 +964,9 @@ export function App() {
                     に載ります。<strong>実際の比較はバックエンドが解釈</strong>します（グリッドは id を運ぶだけでトランスポート非依存）。<code>sortModes</code>
                     未指定の列は従来どおりで <code>mode</code> を送らないため、既定はバックエンドの素の（テキスト）並べ替えになります。
                 </p>
+                <p><code>sortModes</code> がある列では <code>mode</code> を常に送ります（現在の方式 → <code>defaultSortMode</code>
+                    → 先頭の順）。ピッカーで方式を選ぶとすぐにソートします（未ソートなら昇順で、既存のソートの後ろに追加）。
+                    ソート中の列ではピッカーに「ソートを解除」（<code>labels.sortClear</code>）も出ます。</p>
                 <pre data-lang="tsx"><code>const columns: Column[] = [
     { name: "code", sortModes: [
         { id: "text", label: "テキスト" },
@@ -944,8 +1007,10 @@ type FilterSpec = { column: string; operator: FilterOperator; value?: CellValue 
 
             <section id="editing">
                 <h2>編集とコミット</h2>
-                <p>編集はまず<strong>ローカル層</strong>に溜まります（ダーティ表示、<code>onCellChange</code> / <code>onDirtyChange</code>
-                    通知）。ホストは任意のタイミングで <code>getLocalEdits()</code> を読み、各 <code>row</code> を <code>fetchRows</code>
+                <p>編集はまず<strong>ローカル層</strong>に溜まります（セルに <code>vox-cell--dirty</code> が付き、<code>onCellChange</code>
+                    / <code>onDirtyChange</code> で通知。既定では色は変わらないので、目立たせたいときは
+                    <code>--vox-color-dirty-bg</code> を上書きします）。Undo は 200 操作まで戻せます。ホストは任意のタイミングで
+                    <code>getLocalEdits()</code> を読み、各 <code>row</code> を <code>fetchRows</code>
                     で受け取った <code>ids</code> で安定 ID に解決し、永続化後に <code>clearLocalEdits()</code> を呼びます。
                 </p>
                 <pre data-lang="tsx"><code>const ref = useRef&lt;VoxSheetHandle&gt;(null)
@@ -960,22 +1025,42 @@ async function save() {
 &lt;VoxSheet ref={ref} ... onDirtyChange={setDirty} /&gt;</code></pre>
                 <pre data-lang="ts"><code>type CellEdit = { row: number; col: number; oldValue: CellValue; newValue: CellValue }</code></pre>
                 <p>エディタは列の <code>type</code> に応じて切り替わります: <code>select</code> / <code>boolean</code>
-                    はドロップダウン（選択で即コミット。boolean は <kbd>Space</kbd> でトグルも可）、<code>date</code>
+                    はドロップダウン（選択で即コミット。boolean の選択肢は英語固定の "true" / "false"
+                    と空欄。<kbd>Space</kbd>
+                    でトグルも可）、<code>date</code>
                     はネイティブ日付入力、<code>number</code> は数値入力モード、その他はテキスト入力。IME
                     の直接入力にも対応します（セル上で変換を始めると確定文字列で編集開始）。直接入力・IME
                     で開いたときはキャレットが入力済み文字の後ろに置かれます（全選択して開くのは <kbd>F2</kbd>
                     とダブルクリックのときだけ）。</p>
+                <p>入力・貼り付けした文字列は列の型に合わせて変換されます。</p>
+                <ul class="bullets">
+                    <li>空の入力: string 列（<code>type</code> 未指定を含む）は <code>""</code>、それ以外は
+                        <code>null</code>。<kbd>Delete</kbd>
+                        の消去も同じです。
+                    </li>
+                    <li>number: カンマを取り除いて数値に。数値にできなければ入力した文字列のまま。</li>
+                    <li>boolean: <code>true</code>/<code>1</code>/<code>yes</code>/<code>y</code>/<code>✓</code> は
+                        <code>true</code>、<code>false</code>/<code>0</code>/<code>no</code>/<code>n</code> は <code>false</code>。
+                    </li>
+                    <li>date: 文字列のまま保持。</li>
+                </ul>
                 <p><code>Column.validate</code> に却下された値は、入力内容を残したままエディタが開いたままになります。
-                    Enter／Tab／他セルのクリックでもセルから出ないので、その場で直せます（<kbd>Esc</kbd> で取り消し）。</p>
+                    Enter／Tab／他セルのクリックでもセルから出ないので、その場で直せます（<kbd>Esc</kbd> で取り消し）。
+                    却下時はエラーのトーストも出ます（文字列を返せばその文言、<code>false</code> なら英語固定の "Invalid
+                    value"）。
+                    <code>validate</code> はエディタで確定したときだけ動きます。貼り付け・オートフィル・<kbd>Delete</kbd>
+                    や切り取りでの消去・<kbd>Space</kbd> のトグルでは呼ばれません。</p>
                 <p>未取得（キャッシュ外）の行への編集は元の値が分かりません。Undo は <code>null</code> で塗り潰さずに
                     編集自体を取り消し（サーバの値が再表示されます）、<code>getLocalEdits()</code> の
                     <code>oldValue</code> はそれらのセルで <code>null</code> になります。</p>
                 <div class="note warn">
                     <div class="note-title">クエリが変わるとローカル編集は破棄されます</div>
                     編集は表示行 index で保持されるため、<code>sort</code> / <code>filters</code> / <code>search</code> /
-                    <code>columns</code> / <code>queryKey</code> が変わると同じ index が別レコードを指します。誤コミットを防ぐため、
+                    <code>columns</code> の列名・列順（並べ替えやリネーム）/ <code>queryKey</code> が変わると同じ index
+                    が別レコードを指します（列の type / format / width を変えただけでは破棄されません）。誤コミットを防ぐため、
                     これらの変化時にグリッドは編集と Undo/Redo を破棄し、開いていたエディタも閉じたうえで
-                    <code>onDirtyChange(false)</code> を通知します。未保存編集を守りたい場合は、クエリ変更の UI 側で確認してから反映してください。
+                    <code>onDirtyChange(false)</code> を通知します。未保存編集を守りたい場合は、クエリ変更の UI
+                    側で確認してから反映してください。
                     同様に <code>row → id</code> の対応（<code>ids</code>）もクエリ毎に無効になるため、ホスト側の
                     id マップもクエリ変更時に破棄してください。
                 </div>
@@ -986,7 +1071,11 @@ async function save() {
                 <p>選択は Excel 風の矩形レンジの配列です。<code>onSelectionChange</code> で選択範囲、<code>onSelectionStats</code>
                     で件数・数値件数・合計・平均が得られます（数値が無い場合 <code>sum</code> / <code>average</code> は
                     <code>null</code>）。集計は<strong>読込済み（キャッシュ内）のセルのみ</strong>で計算され、
-                    未取得セルを含む場合や上限（10 万セル）超過時は <code>partial: true</code> が立ちます。</p>
+                    未取得セルを含む場合や上限（10 万セル）超過時は <code>partial: true</code> が立ちます
+                    （上限超過時は件数だけを返し、<code>numericCount</code> は 0、<code>sum</code> / <code>average</code> は
+                    <code>null</code>）。</p>
+                <p>行番号をクリックすると行全体、列ヘッダをクリックすると列全体、左上の角をクリックすると全体を選択します
+                    （行番号・列ヘッダでもドラッグ・<kbd>Shift</kbd>・<kbd>Ctrl</kbd> が使えます）。</p>
                 <pre data-lang="ts"><code>type CellAddress = { row: number; col: number }
 type Selection = { start: CellAddress; end: CellAddress }
 type SelectionStats = {
@@ -998,15 +1087,21 @@ type SelectionStats = {
 }</code></pre>
                 <h3>コピー・ペースト・エクスポート</h3>
                 <ul class="bullets">
-                    <li>コピーは<strong>整形前の raw 値</strong>を TSV で書き出します（再ペーストで型が崩れない）。</li>
+                    <li>コピーは<strong>整形前の raw 値</strong>を TSV で書き出します（再ペーストで型が崩れない。boolean は
+                        "true" / "false"）。複数レンジは、行範囲か列範囲がそろっているときだけつなげ、そうでなければ最後のレンジだけを書き出します。
+                    </li>
                     <li>未取得行を含む選択はバルク取得してからコピーします。10 万セル超は
-                        <code>platform.confirm</code> で確認、100 万セルで抑止。
+                        <code>platform.confirm</code> で確認、100 万セル超は中止します（CSV 書き出しも同じ）。
                     </li>
                     <li><strong>カット</strong>はクリップボードへ書き込めたときだけセルを消します
                         （拒否・失敗時に消えてデータが失われることはありません）。
                     </li>
                     <li>ペーストはアクティブレンジ左上をアンカーにし、選択矩形が貼付データの整数倍なら
                         <strong>タイル状に繰り返し</strong>ます（Excel 同様）。貼付後は貼付範囲を選択します。
+                        編集できないセルは飛ばします。
+                    </li>
+                    <li>貼り付け・切り取り・<kbd>Delete</kbd> の消去は 10 万セルを超えると拒否し、
+                        <code>labels.selectionTooLarge</code> を通知します。
                     </li>
                     <li>貼り付けが<strong>最終行を超える</strong>場合は <code>onAppendRow(atRow, count)</code>
                         で行追加を要求し、総行数（<code>totalRows</code> / <code>FetchResult.total</code>）が増えるのを
@@ -1016,9 +1111,14 @@ type SelectionStats = {
                         破棄されます）、<code>invalidate()</code> でキャッシュを取り直してください。
                     </li>
                     <li>コンテキストメニューから選択範囲を <strong>CSV でエクスポート</strong>できます
-                        （<code>platform.saveFile</code>。<code>readOnly</code> でもコピーと共に使用可）。
+                        （<code>platform.saveFile</code>、ファイル名 <code>selection.csv</code>。<code>readOnly</code>
+                        でもコピーと共に使用可）。
                         クリップボードを読めない環境ではメニューの「貼り付け」は無効になります
                         （<kbd>Ctrl</kbd>+<kbd>V</kbd> は動作します）。
+                    </li>
+                    <li>コンテキストメニューの項目: 切り取り・コピー・貼り付け・CSV 書き出し・（<code>onInsertRow</code>
+                        があれば）上に挿入／下に挿入・（<code>onDeleteRows</code> があれば）行を削除・元に戻す・やり直し。
+                        <code>readOnly</code> ではコピーと CSV 書き出しだけです。選択範囲の外を右クリックすると、先にそのセルを選択します。
                     </li>
                 </ul>
             </section>
@@ -1028,7 +1128,9 @@ type SelectionStats = {
                 <p>選択範囲右下のフィルハンドルを<strong>上下左右</strong>にドラッグすると、グリッドが選択パターンを
                     反復して埋め、<code>onAutoFill</code> で通知します。ハンドルを<strong>ダブルクリック</strong>すると
                     <code>toEnd: true</code> で通知だけが行われ、末尾までの範囲と値の確定は（サーバ／ドメイン依存のため）
-                    ホストが担います。</p>
+                    ホストが担います（ダブルクリックの <code>direction</code> は常に <code>"down"</code>）。</p>
+                <p>ドラッグでのフィルは最終行より先へは埋めません。10 万セルを超えるフィルは拒否します。編集できないセルは飛ばします。
+                    <code>readOnly</code> ではフィルハンドルは出ません。</p>
                 <pre data-lang="ts"><code>onAutoFill={(p) =&gt; {
     // p.sourceRange: 元の選択, p.direction: "down"|"up"|"left"|"right"
     // p.toEnd: true = ダブルクリック（列末尾までのフィルをホストが実施）
@@ -1049,7 +1151,19 @@ type SelectionStats = {
                         <tr>
                             <td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> / <kbd>Tab</kbd> / <kbd>Enter</kbd>
                             </td>
-                            <td>セル移動</td>
+                            <td>セル移動（<kbd>Shift</kbd>+<kbd>Tab</kbd> で左へ）</td>
+                        </tr>
+                        <tr>
+                            <td>最下行で <kbd>Enter</kbd></td>
+                            <td><code>onAppendRow(total, 1)</code> で行追加を要求（readOnly では何もしない）</td>
+                        </tr>
+                        <tr>
+                            <td>編集中の <kbd>Enter</kbd> / <kbd>Tab</kbd>（<kbd>Shift</kbd>+<kbd>Tab</kbd>）</td>
+                            <td>確定して下 / 右（左）へ</td>
+                        </tr>
+                        <tr>
+                            <td><kbd>Esc</kbd></td>
+                            <td>編集を取り消し</td>
                         </tr>
                         <tr>
                             <td><kbd>Home</kbd> <kbd>End</kbd> / <kbd>PageUp</kbd> <kbd>PageDown</kbd></td>
@@ -1061,7 +1175,9 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>F2</kbd> / 直接入力</td>
-                            <td>編集開始 / 上書き入力（IME 直接入力も可）</td>
+                            <td>編集開始 / 上書き入力（IME 直接入力も可。select・boolean
+                                はドロップダウンを開くだけで文字は入りません）
+                            </td>
                         </tr>
                         <tr>
                             <td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td>
@@ -1083,7 +1199,8 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>Shift</kbd>+矢印 / <kbd>Shift</kbd>+クリック</td>
-                            <td>選択範囲を拡張</td>
+                            <td>選択範囲を拡張（キーで広げられるのは矢印だけ。<kbd>Shift</kbd>+<kbd>Home</kbd> 等は広げない）
+                            </td>
                         </tr>
                         <tr>
                             <td><kbd>Ctrl</kbd>+クリック</td>
@@ -1094,8 +1211,9 @@ type SelectionStats = {
                 </div>
                 <p>移動は縦・横ともスクロール追従し、ドラッグ選択／フィルはビューポート端で自動スクロールします。IME
                     は <code>compositionend</code> で確定されます。<code>readOnly</code>
-                    時はコピー・全選択・ナビゲーション（Home/End/Page 系含む）のみ有効です（ヘッダの並べ替え／絞り込みは
-                    読み取り操作なので使えます）。</p>
+                    時はコピー・全選択・ナビゲーション（Home/End/Page 系含む）のみ有効です（Undo/Redo も効きません）。
+                    コンテキストメニューは <kbd>↑</kbd> <kbd>↓</kbd> で移動、<kbd>Enter</kbd> で実行、<kbd>Esc</kbd>
+                    で閉じます。</p>
             </section>
 
             <section id="frozen-rows">
@@ -1126,6 +1244,8 @@ type SelectionStats = {
                 <p>データは位置ベース（<code>data[i][j]</code> は <code>columns</code> 対応）のため、並べ替え後は <code>fetchRows</code>
                     が各行のセルを<strong>現在の列順</strong>で返すようにしてください（バックエンドがその順で返す、またはクライアントで並べ替える）。
                 </p>
+                <p>ドラッグできるのはヘッダの列名部分です。列順が変わるとキャッシュを捨てて取り直し、<strong>未コミット編集と
+                    Undo/Redo も破棄</strong>されます。</p>
                 <pre data-lang="tsx"><code>onColumnReorder={(from, to) =&gt; {
     setColumns((cols) =&gt; {
         const next = [...cols]
@@ -1155,11 +1275,13 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><span class="pname">scrollToCell(row, col)</span></td>
-                            <td>指定セルまでスクロール。</td>
+                            <td>指定セルまでスクロール（固定列の幅は考慮しないため、固定列の下に隠れることがある）。</td>
                         </tr>
                         <tr>
                             <td><span class="pname">focusCell(row, col)</span></td>
-                            <td>指定セルにフォーカス。</td>
+                            <td>指定セルをアクティブにしてフォーカス（スクロールはしない。必要なら
+                                <code>scrollToCell</code> と併用）。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">getSelection()</span></td>
@@ -1167,7 +1289,7 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><span class="pname">setSelection(sel)</span></td>
-                            <td>選択を設定。</td>
+                            <td>選択を設定（アクティブセルは動かない）。</td>
                         </tr>
                         <tr>
                             <td><span class="pname">startEdit(row, col)</span></td>
@@ -1200,8 +1322,8 @@ type SelectionStats = {
                     を読み込み、変数やクラスを上書きしてテーマ調整します。ダークモードは <code>prefers-color-scheme</code>
                     に追従し、<code>theme</code> prop で強制もできます。</p>
                 <pre data-lang="css"><code>.vox-sheet {
-    --vox-row-height: 32px;
-    --vox-color-accent: #06c755;
+    --vox-cell-padding-x: 8px;
+    --vox-header-font-weight: 700;
 }</code></pre>
                 <div class="note warn">
                     <div class="note-title">変数の上書き場所に注意</div>
@@ -1209,12 +1331,25 @@ type SelectionStats = {
                     で上書きしても効きません。上書きは <code>.vox-sheet</code>（またはラッパークラス）にスコープしてください（上の例）。
                 </div>
                 <ul class="bullets">
-                    <li><code>density</code> で行高とフォントをまとめて切替（<code>compact</code> / <code>normal</code> /
-                        <code>comfortable</code>）。
+                    <li><strong>行の高さ・文字サイズ・行番号列の幅は props で決めます</strong>（<code>rowHeight</code> /
+                        <code>density</code> / <code>rowHeaderWidth</code>。文字サイズだけ変えるなら <code>style={{
+                            "--vox-font-size": "14px" }}</code>）。グリッドが <code>--vox-row-height</code> /
+                        <code>--vox-font-size</code> / <code>--vox-row-header-width</code> をインラインで書き込むため、CSS
+                        で上書きしても効きません。
                     </li>
+                    <li>
+                        <strong>色の変数</strong>はライブラリのダーク用ルール（<code>.vox-sheet[data-vox-theme="dark"]</code>
+                        と
+                        <code>@media (prefers-color-scheme: dark) { .vox-sheet:not([data-vox-theme="light"]) }</code>）で上書きされます。
+                        ダークも変えるなら、この 2 つのセレクタにも書き、voxsheet の CSS より後に読み込んでください。
+                    </li>
+                    <li><code>--vox-color-accent</code> は列ドラッグの落とし先の印にしか使われません。</li>
+                    <li><code>--vox-color-dirty-bg</code>（未コミットセルの背景）は既定で透明です。</li>
                     <li><code>rowHeight</code> は <code>density</code> より優先。</li>
-                    <li><code>theme</code> は <code>data-vox-theme</code> 属性を設定（<code>light</code> /
-                        <code>dark</code> / <code>system</code>）。
+                    <li><code>theme</code> が <code>"light"</code> / <code>"dark"</code> のときだけ
+                        <code>data-vox-theme</code>
+                        属性が付きます。<code>"system"</code> では付かないため、<code>[data-vox-theme="dark"]</code> は OS
+                        のダークモードには一致しません。
                     </li>
                 </ul>
             </section>
@@ -1230,7 +1365,11 @@ type SelectionStats = {
         contextPaste: "貼り付け",
     }}
 /&gt;</code></pre>
-                <p>キー一覧は <a href="#types">型リファレンス</a> の <code>VoxLabels</code> を参照してください。</p>
+                <p>キー一覧は <a href="#types">型リファレンス</a> の <code>VoxLabels</code> を参照してください。既定の文言（英語）は
+                    <code>DEFAULT_LABELS</code> として export されています。</p>
+                <p>次の文言は現状 <code>labels</code> の対象外で、英語固定です: 検証エラーの "Invalid value"、ヘッダボタンの
+                    title "Filter" / "Sort" / "Add column"、aria-label "Filter {列名}" / "Sort {列名}"、boolean
+                    エディタの選択肢 "true" / "false"。</p>
             </section>
 
             <section id="icons">
@@ -1242,19 +1381,32 @@ type SelectionStats = {
     }}
 /&gt;</code></pre>
                 <p>差し替え可能なキー: <code>sortAscending</code> / <code>sortDescending</code> /
-                    <code>sortUnsorted</code> / <code>filter</code> / <code>filterActive</code>。</p>
+                    <code>sortUnsorted</code> / <code>filter</code> / <code>filterActive</code>。内蔵アイコンは
+                    <code>DEFAULT_ICONS</code> として export されています。</p>
             </section>
 
             <section id="platform">
                 <h2>プラットフォームアダプタ</h2>
                 <p>
-                    クリップボード・トースト通知・確認ダイアログ・ファイル保存の実装を注入できます。未指定時はブラウザ標準の挙動にフォールバックします。
-                    <code>confirm</code> は大量コピー（10 万セル超）の確認、<code>saveFile</code>
-                    はコンテキストメニューの CSV エクスポートで使われます。内蔵トースト／モーダルは
-                    <code>theme</code> prop（およびダークモード）に追従します。</p>
+                    クリップボード・トースト通知・確認ダイアログ・ファイル保存の実装を注入できます。未指定時は
+                    <code>navigator.clipboard</code>、内蔵のトースト／確認モーダル、<code>&lt;a download&gt;</code>
+                    によるダウンロードを使います。
+                    <code>confirm</code> は 10 万セルを超えるコピー／CSV エクスポートの確認、<code>saveFile</code>
+                    はコンテキストメニューの CSV エクスポートで使われます。内蔵の確認モーダルは
+                    <code>theme</code> prop（およびダークモード）に追従しますが、トーストの色はテーマに関係なく固定です。
+                    どちらも <code>document.body</code> 直下に出るため、<code>.vox-sheet</code> の変数上書きは届きません。
+                </p>
+                <div class="note">
+                    <div class="note-title">notify の約束</div>
+                    <code>notify</code> はトースト ID を返してください。グリッドは読み込み中トーストを、同じ
+                    <code>id</code>
+                    と <code>durationMs: 1</code> を付けて <code>notify("success", "", …)</code> を呼ぶことで消します。
+                    独自実装でも、<code>opts.id</code> が同じトーストは上書き（または消去）してください。
+                </div>
                 <pre data-lang="tsx"><code>&lt;VoxSheet ...
     platform={{
-        notify: (kind, message) =&gt; { showToast(kind, message); return id },
+        // showToast は同じ id のトーストを上書きし、id（文字列）を返す想定
+        notify: (kind, message, opts) =&gt; showToast(kind, message, opts),
         confirm: async ({ message }) =&gt; window.confirm(message),
         clipboard: {
             readText: () =&gt; navigator.clipboard.readText(),
@@ -1266,14 +1418,33 @@ type SelectionStats = {
 
             <section id="types">
                 <h2>型リファレンス</h2>
-                <p>公開されている主要な型の一覧です。</p>
+                <p>公開されている主要な型の一覧です。<code>@lembryo/voxsheet</code> からは次のものを import できます。</p>
+                <ul class="bullets">
+                    <li>値: <code>VoxSheet</code> / <code>DEFAULT_LABELS</code> / <code>DEFAULT_ICONS</code></li>
+                    <li>型: <code>CellAddress</code> / <code>CellContext</code> / <code>CellEdit</code> / <code>CellValue</code>
+                        /
+                        <code>Column</code> / <code>ColumnAlign</code> / <code>ColumnFormat</code> /
+                        <code>ColumnType</code> /
+                        <code>ConfirmOptions</code> / <code>EditAction</code> / <code>FetchResult</code> / <code>FetchRowsFn</code>
+                        /
+                        <code>FilterOperator</code> / <code>FilterSpec</code> / <code>IconName</code> /
+                        <code>IconProps</code> /
+                        <code>IconRenderer</code> / <code>Icons</code> / <code>PlatformAdapter</code> /
+                        <code>Query</code> /
+                        <code>Selection</code> / <code>SelectionStats</code> / <code>SelectOption</code> / <code>SortDirection</code>
+                        /
+                        <code>SortSpec</code> / <code>ToastKind</code> / <code>VoxLabels</code> /
+                        <code>VoxSheetHandle</code> /
+                        <code>VoxSheetProps</code>
+                    </li>
+                </ul>
                 <pre data-lang="ts"><code>type CellValue = string | number | boolean | null
 type ColumnType = "string" | "number" | "date" | "boolean" | "select"
 type ColumnAlign = "left" | "right" | "center"
 type SelectOption = { value: CellValue; label?: string }   // type "select" の選択肢
 
 type SortDirection = "asc" | "desc"
-type SortMode = { id: string; label: string }
+// Column.sortModes の要素は { id: string; label: string }（型名は非公開）
 type SortSpec = { column: string; direction: SortDirection; mode?: string }
 
 type FilterOperator =
@@ -1292,6 +1463,7 @@ type SelectionStats = {
 
 type CellEdit = { row: number; col: number; oldValue: CellValue; newValue: CellValue }
 type CellContext = { row: number; col: number; value: CellValue; column: Column }
+type EditAction = { edits: CellEdit[] }   // Undo の 1 単位
 
 // 内蔵 UI 文言
 type VoxLabels = {
@@ -1312,10 +1484,13 @@ type VoxLabels = {
 type IconName =
     "sortAscending" | "sortDescending" | "sortUnsorted" | "filter" | "filterActive"
 type IconProps = { size?: number; className?: string }
-type Icons = Partial&lt;Record&lt;IconName, (props: IconProps) =&gt; ReactElement&gt;&gt;
+type IconRenderer = (props: IconProps) =&gt; ReactElement
+type Icons = Partial&lt;Record&lt;IconName, IconRenderer&gt;&gt;
 
 // プラットフォーム
 type ToastKind = "loading" | "success" | "error" | "info"
+type ConfirmOptions = { title?: string; message: string;
+    confirmLabel?: string; cancelLabel?: string }
 type PlatformAdapter = {
     clipboard?: {
         readText?: () =&gt; Promise&lt;string&gt;
@@ -1323,8 +1498,7 @@ type PlatformAdapter = {
     }
     notify?: (kind: ToastKind, message: string,
         opts?: { id?: string; durationMs?: number }) =&gt; string
-    confirm?: (opts: { title?: string; message: string;
-        confirmLabel?: string; cancelLabel?: string }) =&gt; Promise&lt;boolean&gt;
+    confirm?: (opts: ConfirmOptions) =&gt; Promise&lt;boolean&gt;
     saveFile?: (opts: { suggestedName: string; mimeType?: string;
         data: string | Blob }) =&gt; Promise&lt;void&gt;
 }</code></pre>

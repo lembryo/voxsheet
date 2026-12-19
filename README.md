@@ -27,7 +27,7 @@ backend.
 Several of these are paid features elsewhere:
 
 | Feature                | voxsheet | Representative alternatives                       |
-| ---------------------- | -------- | ------------------------------------------------- |
+|------------------------|----------|---------------------------------------------------|
 | Autofill (fill handle) | included | AG Grid: Enterprise (paid); MUI X: Premium (paid) |
 | Multi-range selection  | included | AG Grid: Enterprise (paid)                        |
 | Server-driven data     | included | AG Grid: Enterprise (Server-Side Row Model)       |
@@ -102,7 +102,11 @@ export function App() {
 }
 ```
 
-Keep `fetchRows` stable (wrap it in `useCallback`) — a new function on every render triggers unnecessary fetches.
+Keep `fetchRows` stable (wrap it in `useCallback`) — a new function on every render restarts the fetch delay and can
+hold loading back. A new `fetchRows` does **not** drop the cache: when your own query inputs change, change `queryKey`
+(or call `invalidate()`).
+
+The grid fills its parent (`height: 100%`), so give the parent a height.
 
 ## Data contract
 
@@ -119,7 +123,7 @@ type Query = {
 
 type FetchResult = {
     data: CellValue[][] // data[i][j] = row i, column j (same order as `columns`)
-    ids: number[] // stable row id, used when committing edits
+    ids: number[] // stable row id; the grid doesn't use it — keep your own row → id map for saving
     ordinals: (number | null)[] // row number in the left gutter; null renders it blank
     total?: number // count after filtering; keeps the scrollbar honest
 }
@@ -128,10 +132,11 @@ type FetchRowsFn = (query: Query, signal: AbortSignal) => Promise<FetchResult>
 ```
 
 Pass `totalRows={0}` if you don't know the count yet: the grid fetches the first chunk and takes the count from
-`FetchResult.total`.
+`FetchResult.total`. Once a response carries `total`, it wins over the prop until the next query change or
+`invalidate()`.
 
-The row-number gutter sizes itself to the largest row number, so `"1,000,000"` is never clipped. Set `rowHeaderWidth`
-to fix the width, or `autoRowHeaderWidth={false}` for a plain 52px.
+The row-number gutter sizes itself to the digits of the `totalRows` prop (52–120px), so `"1,000,000"` is never clipped.
+Set `rowHeaderWidth` to fix the width, or `autoRowHeaderWidth={false}` for a plain 52px.
 
 ## Columns
 
@@ -150,42 +155,62 @@ type Column = {
 }
 ```
 
-`type` drives formatting, alignment, the editor, comparison and how pasted text is parsed. `validate` returning `false`
-or a message rejects the input and keeps the editor open so it can be corrected.
+`type` drives formatting, alignment, the editor and how typed or pasted text is parsed (numbers ignore `,`; booleans
+accept `true/1/yes/y/✓` and `false/0/no/n`; text that can't be converted is kept as a string). `validate` returning
+`false` or a message rejects the input and keeps the editor open so it can be corrected. It runs only when the cell
+editor commits — paste, autofill, Delete and the Space toggle skip it, so validate again before saving.
+
+`readOnly` on the grid always wins over `editable`. A width the user dragged wins over later `width` changes.
+
+A function `format` is also called for `null` (including rows still loading). `Intl` formats use the browser's locale;
+date-only ISO strings are read as UTC, so add `timeZone: "UTC"` to date options to avoid off-by-one days.
 
 **Select columns.** With `type: "select"` and `options`, the cell shows the matching `label`, editing opens a dropdown,
-and pasted text is resolved back to option values. What travels over the wire is still a plain `CellValue`.
+and pasted text is resolved back to option values (by value, not by label). What travels over the wire is still a plain
+`CellValue`.
 
 **Sort modes.** Some columns can be ordered as text or as numbers. Declare `sortModes` and the chosen id rides along on
 `SortSpec.mode` — your backend decides what it means.
 
 ## Key props
 
-| prop                            | type                                     | notes                                                      |
-| ------------------------------- | ---------------------------------------- | ---------------------------------------------------------- |
-| `columns`                       | `Column[]`                               | required                                                   |
-| `totalRows`                     | `number`                                 | required; `0` when unknown                                 |
-| `fetchRows`                     | `FetchRowsFn`                            | required                                                   |
-| `sort` / `filters` / `search`   | controlled                               | reflected in the header, passed to `fetchRows`             |
-| `queryKey`                      | `unknown`                                | change it when your own query inputs change                |
-| `readOnly`                      | `boolean`                                | disables editing; copy, selection, sorting, filtering stay |
-| `frozenRows` / `frozenColumns`  | `number`                                 | freeze the first N rows / columns                          |
-| `density`                       | `"compact" \| "normal" \| "comfortable"` | row height and font size together                          |
-| `rowHeight`                     | `number`                                 | overrides the density height                               |
-| `theme`                         | `"light" \| "dark" \| "system"`          | sets `data-vox-theme`                                      |
-| `labels` / `icons` / `platform` | partial overrides                        | wording, icons, clipboard / notify / confirm / save        |
+| prop                            | type                                     | notes                                                           |
+|---------------------------------|------------------------------------------|-----------------------------------------------------------------|
+| `columns`                       | `Column[]`                               | required                                                        |
+| `totalRows`                     | `number`                                 | required; `0` when unknown                                      |
+| `fetchRows`                     | `FetchRowsFn`                            | required                                                        |
+| `sort` / `filters` / `search`   | controlled                               | reflected in the header, passed to `fetchRows`                  |
+| `queryKey`                      | `unknown`                                | change it when your own query inputs change (JSON-compared)     |
+| `readOnly`                      | `boolean`                                | disables cell editing; copy, selection, sorting, filtering stay |
+| `frozenRows` / `frozenColumns`  | `number`                                 | freeze the first N rows / columns                               |
+| `density`                       | `"compact" \| "normal" \| "comfortable"` | row height / font size: 22/12, 28/13 (default), 34/15 px        |
+| `rowHeight`                     | `number`                                 | overrides the density height (not the font size)                |
+| `theme`                         | `"light" \| "dark" \| "system"`          | `system` (default) follows the OS                               |
+| `labels` / `icons` / `platform` | partial overrides                        | wording, icons, clipboard / notify / confirm / save             |
 
 ### Callbacks
 
 A button only appears when its callback is provided — the sort button needs `onSortChange`, the filter button needs
-`onFilterButtonClick`, the add-column button needs `onAddColumn`, header renaming needs `onColumnRename`.
+`onFilterButtonClick`, the add-column button needs `onAddColumn`, header renaming (double-click) needs `onColumnRename`,
+header dragging needs `onColumnReorder`, and the context menu's insert / delete row items need `onInsertRow` /
+`onDeleteRows`. Column resizing always works. In `readOnly`, header actions stay; the fill handle, paste, cut, clearing,
+undo / redo and the row items go away.
 
 `onSortChange`, `onFilterButtonClick(col, anchorRect)`, `onColumnResize`, `onColumnRename`, `onColumnReorder(from, to)`,
 `onAddColumn`, `onCellChange`, `onDirtyChange`, `onAppendRow(atRow, count?)`, `onInsertRow`, `onDeleteRows`,
 `onAutoFill`, `onSelectionChange`, `onSelectionStats`, `onCellKeyDown`, `onError`.
 
 Column order stays yours: `onColumnReorder` tells you a header was dragged, and you reorder `columns` (and the cells
-each row returns).
+each row returns). `onAddColumn` always receives `columns.length` (append).
+
+`onAutoFill` receives `{ sourceRange, direction, toEnd }`. A drag fills the cells (repeating the source, never past
+the last row) and then reports `toEnd: false`; double-clicking the fill handle fills nothing and reports
+`direction: "down"`, `toEnd: true`, so you can fill to the end on the server.
+
+`onCellChange` also fires on undo / redo; its `oldValue` is the value before the cell was first edited.
+
+`onError` reports `phase: "fetch"` and `"clipboard"` (copy, paste, CSV export) failures. `"commit"` is part of the
+type but never emitted by the grid — saving is your code.
 
 ### Imperative handle (`ref`)
 
@@ -193,15 +218,15 @@ each row returns).
 type VoxSheetHandle = {
     scrollToRow(row): void
     scrollToCell(row, col): void
-    focusCell(row, col): void
+    focusCell(row, col): void // does not scroll; pair with scrollToCell
     getSelection(): Selection[]
     setSelection(sel: Selection[]): void
-    startEdit(row, col): void
+    startEdit(row, col): void // no-op on non-editable cells
     getLocalEdits(): CellEdit[] // uncommitted edits
-    clearLocalEdits(): void // after a successful save
+    clearLocalEdits(): void // after a successful save (also clears undo history)
     undo(): void
     redo(): void
-    invalidate(): void // drop the cache and refetch
+    invalidate(): void // drop the cache and refetch (keeps uncommitted edits)
 }
 ```
 
@@ -213,19 +238,21 @@ read `getLocalEdits()`, map each `row` to a real id using the `ids` you received
 
 Two things to know:
 
-- Changing `sort` / `filters` / `search` / `columns` / `queryKey` **discards uncommitted edits and closes the editor**,
-  because edits are addressed by position. Confirm with the user before applying such a change. Your own row → id map
-  goes stale at the same moment.
+- Changing `sort` / `filters` / `search` / `queryKey`, or the column names or their order, **discards uncommitted
+  edits and closes the editor**, because edits are addressed by position. Changing a column's type, format or width
+  does not. Confirm with the user before applying such a change. Your own row → id map goes stale at the same moment.
 - Edits on rows that were never fetched have no known previous value: undo removes the edit (revealing whatever the
   server returns) instead of writing `null`, and `getLocalEdits()` reports `oldValue: null` for them.
 
 ## Keyboard
 
-Arrows / Tab / Enter to move, Home / End, PageUp / PageDown, Ctrl+Home / End, F2 or just start typing to edit (IME
-input included), Delete clears the selection, Backspace empties the cell and opens the editor, Space toggles booleans,
-`Ctrl+A/C/X/V`, `Ctrl+Z/Y` (and `Ctrl+Shift+Z`), Shift+arrows or Shift+click to extend, Ctrl+click for extra ranges.
-Dragging a selection or the fill handle auto-scrolls at the edges. In `readOnly`, copy, select-all and navigation stay
-available.
+Arrows / Tab / Enter to move (Shift+Tab goes left), Home / End, PageUp / PageDown, Ctrl+Home / End, F2, double-click or
+just start typing to edit (IME input included; on select / boolean cells typing opens the dropdown), Enter / Tab to
+commit, Esc to cancel, Delete clears the selection, Backspace empties the cell and opens the editor, Space toggles
+booleans, `Ctrl+A/C/X/V`, `Ctrl+Z/Y` (and `Ctrl+Shift+Z`), Shift+arrows or Shift+click to extend, Ctrl+click for extra
+ranges. Enter on the last row calls `onAppendRow(totalRows, 1)`. Clicking a row number, a column header or the corner
+selects whole rows, columns or everything. Dragging a selection or the fill handle auto-scrolls at the edges. In
+`readOnly`, copy, select-all and navigation stay available.
 
 A plain click on the sort button sorts by that column alone (asc → desc → none); **Shift+click** builds a multi-column
 sort.
@@ -233,15 +260,22 @@ sort.
 ## Copy, paste and export
 
 - Copy writes **raw values** as TSV, so pasting back never turns a formatted number into text. Rows that are not loaded
-  yet are fetched first (with a confirmation above 100 000 cells).
+  yet are fetched first. Copy and CSV export ask for confirmation above 100 000 cells and stop above 1 000 000.
+- Several ranges are copied together only when they share the same rows or the same columns; otherwise only the last
+  range is copied.
+- Paste, cut, Delete and autofill refuse to touch more than 100 000 cells at once (`labels.selectionTooLarge`).
 - Cut clears the cells only after the clipboard write succeeded.
 - Paste anchors at the top-left of the selection and tiles the clipboard data when the selection is an exact multiple
   of it.
 - **A paste that runs past the last row asks for more rows.** The grid calls `onAppendRow(atRow, count)` and waits (up
   to 5 s) for the row count to grow, then pastes the rest. In your handler: create the rows, raise the count **without
-  changing `queryKey`**, and call `invalidate()`. Whatever still does not fit is skipped and reported.
-- The context menu can export the selection as CSV through `platform.saveFile`. Its Paste entry is disabled where the
-  browser cannot read the clipboard (`Ctrl+V` still works).
+  changing `queryKey`**, and call `invalidate()` (the grid keeps using the last `FetchResult.total` until it
+  refetches). Whatever still does not fit — or everything past the end when there is no `onAppendRow` — is skipped and
+  reported with `labels.pasteClipped`.
+- The context menu can export the selection as CSV (`selection.csv`) through `platform.saveFile`. Its Paste entry is
+  disabled where the browser cannot read the clipboard (`Ctrl+V` still works).
+- A custom `platform.notify` must return an id, and treat a call with the same `opts.id` as an update: the grid closes
+  its "Preparing data…" toast with `notify("success", "", { id, durationMs: 1 })`.
 
 ## Styling
 
@@ -252,18 +286,34 @@ The variables live on the `.vox-sheet` root, **not** on `:root` — scope your o
 
 ```css
 .vox-sheet {
-    --vox-row-height: 32px;
-    --vox-color-accent: #06c755;
+    --vox-cell-padding-x: 8px;
+    --vox-header-font-weight: 700;
 }
 ```
+
+Row height, font size and the row-number width are **not** stylesheet variables you can override: the grid writes
+`--vox-row-height`, `--vox-font-size` and `--vox-row-header-width` inline from `rowHeight` / `density` /
+`rowHeaderWidth`, because virtual scrolling depends on them. Use those props (or the `style` prop for a custom font
+size).
+
+Color variables are redefined for dark mode. `theme="light"` / `"dark"` set `data-vox-theme` on the root; with
+`"system"` there is no attribute and dark mode comes from `prefers-color-scheme`. To restyle dark mode in both cases,
+load your CSS after voxsheet's and repeat the overrides under `.vox-sheet[data-vox-theme="dark"]` **and**
+`@media (prefers-color-scheme: dark) { .vox-sheet:not([data-vox-theme="light"]) { … } }`.
 
 Edited cells are not tinted by default. Set `--vox-color-dirty-bg` (per theme if you like) to highlight them, e.g.
 `rgba(212, 167, 44, 0.18)` on light and `rgba(187, 128, 9, 0.25)` on dark.
 
+The built-in toasts and confirm dialog are added to `document.body`, outside `.vox-sheet`. The dialog follows the
+theme; toasts use fixed colors.
+
 ## Limitations
 
-Rows are virtualized, columns are not — keep the column count moderate. RTL layout, custom cell renderers and a
-configurable context menu are not available yet.
+Rows are virtualized, columns are not — keep the column count moderate. RTL layout, custom cell renderers, custom
+editors and a configurable context menu are not available yet. A few built-in strings are English-only and not covered
+by `labels`: the "Invalid value" message when `validate` returns `false` (return a message string instead), the header
+button tooltips, and the `true` / `false` choices of boolean editors. The default wording is exported as
+`DEFAULT_LABELS`, and the built-in icons as `DEFAULT_ICONS`.
 
 ## License
 

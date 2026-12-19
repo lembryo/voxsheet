@@ -3,22 +3,22 @@
 name: CI
 
 on:
-    push:
-        branches: [ main ]
-    pull_request:
+  push:
+    branches: [ main ]
+  pull_request:
 
 jobs:
-    verify:
-        runs-on: ubuntu-latest
-        # 正規リポジトリ以外（fork 等）では実行しない。
-        if: github.repository == 'lembryo/voxsheet'
-        steps:
-            -   uses: actions/checkout@v5
-            -   uses: actions/setup-node@v5
-                with:
-                    node-version-file: .nvmrc
-            -   run: npm install
-            # lint は monorepo 側で実施（eslint ツールチェインは monorepo root に集約）。
-            -   run: npm run typecheck
-            -   run: npm test
-            -   run: npm run build
+  verify:
+    runs-on: ubuntu-latest
+    # 正規リポジトリ以外（fork 等）では実行しない。
+    if: github.repository == 'lembryo/voxsheet'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: npm install
+      # lint は monorepo 側で実施（eslint ツールチェインは monorepo root に集約）。
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

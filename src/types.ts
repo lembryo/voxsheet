@@ -1,4 +1,4 @@
-import type {CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode,} from "react"
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, } from "react"
 
 /**
  * セル値。JSON シリアライズ可能な型に限定する。

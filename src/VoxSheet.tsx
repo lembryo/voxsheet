@@ -576,7 +576,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         setScrollTop((prev) =>
             Math.floor(st / rowHeight) === Math.floor(prev / rowHeight) ? prev : st,
         )
-    }, [rowHeight])
+    }, [rowHeight, syncFrozenOutlines])
 
     // ヘッダ/固定バンド（overflow: hidden）の上でのホイールを本体スクロールへ転送する。
     // これが無いと固定行の上にポインタがあるときスクロールできないデッドゾーンになる。
@@ -2622,15 +2622,13 @@ const ContextMenu = ({
     // 画面端でのはみ出しをクランプする（マウント後に実寸で補正）。
     const [pos, setPos] = useState({ x, y })
     useEffect(() => {
-        setPos({ x, y })
-    }, [x, y])
-    useEffect(() => {
         const el = ref.current
         if (!el) return
         const rect = el.getBoundingClientRect()
         const nx = Math.max(0, Math.min(x, window.innerWidth - rect.width - 4))
         const ny = Math.max(0, Math.min(y, window.innerHeight - rect.height - 4))
-        if (nx !== x || ny !== y) setPos({ x: nx, y: ny })
+        // 開き直し（x / y の変化）でも、クランプ不要なら新しい座標をそのまま使う。
+        setPos((prev) => (prev.x === nx && prev.y === ny ? prev : { x: nx, y: ny }))
     }, [x, y])
     useEffect(() => {
         const close = (e: MouseEvent) => {

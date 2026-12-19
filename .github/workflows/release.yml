@@ -4,31 +4,31 @@
 name: Release
 
 on:
-    release:
-        types: [ published ]
-    workflow_dispatch:
+  release:
+    types: [ published ]
+  workflow_dispatch:
 
 # provenance（公開元の証跡）を付けるため id-token を許可。
 # 不要なら id-token 行と publish の --provenance を外してよい。
 permissions:
-    contents: read
-    id-token: write
+  contents: read
+  id-token: write
 
 jobs:
-    publish:
-        runs-on: ubuntu-latest
-        # 正規リポジトリ以外（fork 等）では実行しない。
-        if: github.repository == 'lembryo/voxsheet'
-        steps:
-            -   uses: actions/checkout@v5
-            -   uses: actions/setup-node@v5
-                with:
-                    node-version-file: .nvmrc
-                    registry-url: https://registry.npmjs.org
-            -   run: npm install
-            -   run: npm run build
-            -   run: npm test
-            # access=public は package.json の publishConfig で設定済み。
-            -   run: npm publish --provenance
-                env:
-                    NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+  publish:
+    runs-on: ubuntu-latest
+    # 正規リポジトリ以外（fork 等）では実行しない。
+    if: github.repository == 'lembryo/voxsheet'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - run: npm install
+      - run: npm run build
+      - run: npm test
+      # access=public は package.json の publishConfig で設定済み。
+      - run: npm publish --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
