@@ -1,5 +1,44 @@
 # @lembryo/voxsheet
 
+## Unreleased
+
+### Minor Changes
+
+- **Column reordering no longer uses HTML5 drag and drop.** Headers are dragged with pointer events, so
+  `onColumnReorder` also works where the webview does not deliver HTML5 drags (Tauri on Windows with its default
+  `dragDropEnabled`). The marker now shows on the side where the column will land, and Esc cancels.
+- **Active cell.** New `onActiveCellChange(cell)` and handle method `getActiveCell()`.
+- **Read cell values.** New handle method `getCellValue(row, col)` returns the raw value with local edits applied, or
+  `undefined` for rows that are not loaded.
+- **More spreadsheet keys.** Ctrl+arrow (edge of the data; add Shift to extend), Ctrl+Space / Shift+Space (whole column /
+  row), Ctrl+D / Ctrl+R (fill down / right), Ctrl+Enter (put the typed value into every selected cell), Ctrl+; (today's
+  date), and Enter / Tab walk inside a selected range.
+- **Series autofill.** Dragging the fill handle over two or more evenly spaced numbers or dates (`type: "number"` /
+  `"date"`) continues the series. Everything else repeats as before; hold Ctrl to always repeat (`onAutoFill` then
+  reports `copy: true`). The same rule is exported as `fillSeries`.
+- **Column header context menu.** Sort, filter, insert, delete and hide. Items appear only when their callback is given:
+  `onSortChange`, `onFilterButtonClick`, and the new `onInsertColumn`, `onDeleteColumns`, `onHideColumns`.
+- **Column letters.** `showColumnLetters` shows A, B, C… above the names; `columnLetters(index)` is exported.
+- **Zoom.** `zoom` (0.5–2) scales rows, columns and text together; `onZoomChange` receives Ctrl+wheel requests.
+  Changing `zoom`, `density` or `rowHeight` now keeps the top row in place.
+- **Wrapped cells.** `Column.wrap` wraps long text and shows line breaks. Text columns get a multi-line editor
+  (Alt+Enter inserts a line break). Row height does not change.
+- **A thicker line marks the edge of frozen columns**, like the one below frozen rows.
+
+### Behavior changes to be aware of
+
+- Dragging the fill handle over evenly spaced numbers or dates used to repeat them; it now continues the series.
+- Shift+arrow moves only the end of the range. The active cell stays where the selection started, so a following
+  Shift+click extends from there too.
+- With several cells selected, Enter / Tab stay inside the range instead of collapsing it. Shift+Enter moves up.
+- `setSelection()` moves the active cell to the start of the last range when it would otherwise be left outside.
+- Hosts that pass `onSortChange` or `onFilterButtonClick` get the new header menu instead of the browser's.
+
+### Fixes
+
+- Right-clicking inside a selected range (or selected rows) no longer collapses it to the clicked cell, so the context
+  menu acts on the whole range.
+
 ## 1.3.2
 
 ### Patch Changes

@@ -286,27 +286,19 @@ describe("VoxSheet", () => {
         expect((frozen[0] as HTMLElement).style.position).toBe("sticky")
     })
 
-    it("reorders columns via header drag and drop", () => {
+    it("reorders columns by dragging a header", () => {
         const onColumnReorder = vi.fn()
         render(
             <VoxSheet
                 columns={[{ name: "A" }, { name: "B" }]}
-                totalRows={0}
-                fetchRows={vi.fn().mockResolvedValue(emptyResult)}
+                totalRows={5}
+                fetchRows={makeFetchRows(5)}
                 onColumnReorder={onColumnReorder}
             />,
         )
-        const labelA = screen.getByText("A")
-        const headerB = screen.getByRole("columnheader", { name: "B" })
-        const dataTransfer = {
-            setData: vi.fn(),
-            getData: vi.fn(),
-            effectAllowed: "",
-            dropEffect: "",
-        }
-        fireEvent.dragStart(labelA, { dataTransfer })
-        fireEvent.dragOver(headerB, { dataTransfer })
-        fireEvent.drop(headerB, { dataTransfer })
+        fireEvent.pointerDown(screen.getByText("A"), { button: 0, clientX: 60 })
+        fireEvent.pointerMove(window, { clientX: 180 })
+        fireEvent.pointerUp(window, { clientX: 180 })
         expect(onColumnReorder).toHaveBeenCalledWith(0, 1)
     })
 

@@ -152,13 +152,14 @@ type Column = {
     sortModes?: { id: string; label: string }[] // adds a ▾ picker, e.g. text vs numeric
     defaultSortMode?: string
     options?: { value: CellValue; label?: string }[] // choices for type "select"
+    wrap?: boolean // wrap long text and show line breaks (row height stays fixed)
 }
 ```
 
 `type` drives formatting, alignment, the editor and how typed or pasted text is parsed (numbers ignore `,`; booleans
 accept `true/1/yes/y/✓` and `false/0/no/n`; text that can't be converted is kept as a string). `validate` returning
 `false` or a message rejects the input and keeps the editor open so it can be corrected. It runs only when the cell
-editor commits — paste, autofill, Delete and the Space toggle skip it, so validate again before saving.
+editor commits — paste, autofill, Ctrl+D / R, Delete and the Space toggle skip it, so validate again before saving.
 
 `readOnly` on the grid always wins over `editable`. A width the user dragged wins over later `width` changes.
 
@@ -168,6 +169,9 @@ date-only ISO strings are read as UTC, so add `timeZone: "UTC"` to date options 
 **Select columns.** With `type: "select"` and `options`, the cell shows the matching `label`, editing opens a dropdown,
 and pasted text is resolved back to option values (by value, not by label). What travels over the wire is still a plain
 `CellValue`.
+
+**Wrapped text.** `wrap: true` wraps text inside the cell; raise `rowHeight` to show more lines. Text columns get a
+multi-line editor where Alt+Enter inserts a line break.
 
 **Sort modes.** Some columns can be ordered as text or as numbers. Declare `sortModes` and the chosen id rides along on
 `SortSpec.mode` — your backend decides what it means.
@@ -185,6 +189,8 @@ and pasted text is resolved back to option values (by value, not by label). What
 | `frozenRows` / `frozenColumns`  | `number`                                 | freeze the first N rows / columns                               |
 | `density`                       | `"compact" \| "normal" \| "comfortable"` | row height / font size: 22/12, 28/13 (default), 34/15 px        |
 | `rowHeight`                     | `number`                                 | overrides the density height (not the font size)                |
+| `zoom`                          | `number`                                 | 0.5–2 (default 1); pair with `onZoomChange` for Ctrl+wheel      |
+| `showColumnLetters`             | `boolean`                                | show A, B, C… above the column names                            |
 | `theme`                         | `"light" \| "dark" \| "system"`          | `system` (default) follows the OS                               |
 | `labels` / `icons` / `platform` | partial overrides                        | wording, icons, clipboard / notify / confirm / save             |
 
@@ -196,16 +202,27 @@ header dragging needs `onColumnReorder`, and the context menu's insert / delete 
 `onDeleteRows`. Column resizing always works. In `readOnly`, header actions stay; the fill handle, paste, cut, clearing,
 undo / redo and the row items go away.
 
+Right-clicking a column header opens a menu with sort (`onSortChange`), filter (`onFilterButtonClick`), insert
+(`onInsertColumn`), delete (`onDeleteColumns`) and hide (`onHideColumns`). Insert and delete are left out in `readOnly`;
+with none of these callbacks the browser's own menu is shown.
+
 `onSortChange`, `onFilterButtonClick(col, anchorRect)`, `onColumnResize`, `onColumnRename`, `onColumnReorder(from, to)`,
-`onAddColumn`, `onCellChange`, `onDirtyChange`, `onAppendRow(atRow, count?)`, `onInsertRow`, `onDeleteRows`,
+`onAddColumn`, `onInsertColumn(atCol, "left" | "right")`, `onDeleteColumns(cols)`, `onHideColumns(cols)`,
+`onZoomChange(zoom)`, `onActiveCellChange(cell)`, `onCellChange`, `onDirtyChange`, `onAppendRow(atRow, count?)`, `onInsertRow`, `onDeleteRows`,
 `onAutoFill`, `onSelectionChange`, `onSelectionStats`, `onCellKeyDown`, `onError`.
 
 Column order stays yours: `onColumnReorder` tells you a header was dragged, and you reorder `columns` (and the cells
 each row returns). `onAddColumn` always receives `columns.length` (append).
 
-`onAutoFill` receives `{ sourceRange, direction, toEnd }`. A drag fills the cells (repeating the source, never past
-the last row) and then reports `toEnd: false`; double-clicking the fill handle fills nothing and reports
-`direction: "down"`, `toEnd: true`, so you can fill to the end on the server.
+`onAutoFill` receives `{ sourceRange, direction, toEnd, copy? }`. A drag fills the cells (never past the last row) and
+then reports `toEnd: false`; double-clicking the fill handle fills nothing and reports `direction: "down"`,
+`toEnd: true`, so you can fill to the end on the server.
+
+In `number` and `date` columns, two or more evenly spaced cells are continued (`1, 2` → `3, 4`;
+the same day of each month continues by month). A single cell, uneven steps (`1, 2, 4`) and other types repeat the
+source. Holding Ctrl (Cmd on Mac) always repeats
+and reports `copy: true`. `fillSeries(source, count, type, { copy })` applies the same rule in your own code; pass the
+source reversed when filling up or left.
 
 `onCellChange` also fires on undo / redo; its `oldValue` is the value before the cell was first edited.
 
@@ -221,6 +238,8 @@ type VoxSheetHandle = {
     focusCell(row, col): void // does not scroll; pair with scrollToCell
     getSelection(): Selection[]
     setSelection(sel: Selection[]): void
+    getActiveCell(): CellAddress | null
+    getCellValue(row, col): CellValue | undefined // raw value with local edits; undefined if not loaded
     startEdit(row, col): void // no-op on non-editable cells
     getLocalEdits(): CellEdit[] // uncommitted edits
     clearLocalEdits(): void // after a successful save (also clears undo history)
@@ -229,6 +248,10 @@ type VoxSheetHandle = {
     invalidate(): void // drop the cache and refetch (keeps uncommitted edits)
 }
 ```
+
+For a name box or formula bar, read `getActiveCell()` and `getCellValue()` in both `onActiveCellChange` and
+`onSelectionStats` (the latter also fires when rows arrive or are edited). `columnLetters(col)` turns a column index into
+`A`, `B`, … `AA`.
 
 ## Editing and saving
 
@@ -249,8 +272,10 @@ Two things to know:
 Arrows / Tab / Enter to move (Shift+Tab goes left), Home / End, PageUp / PageDown, Ctrl+Home / End, F2, double-click or
 just start typing to edit (IME input included; on select / boolean cells typing opens the dropdown), Enter / Tab to
 commit, Esc to cancel, Delete clears the selection, Backspace empties the cell and opens the editor, Space toggles
-booleans, `Ctrl+A/C/X/V`, `Ctrl+Z/Y` (and `Ctrl+Shift+Z`), Shift+arrows or Shift+click to extend, Ctrl+click for extra
-ranges. Enter on the last row calls `onAppendRow(totalRows, 1)`. Clicking a row number, a column header or the corner
+booleans, Ctrl+arrow to jump to the edge of the data (straight to the end of the sheet once it meets rows that are not
+loaded), Ctrl+Space / Shift+Space for the whole column / row, Ctrl+D / Ctrl+R to fill down / right, Ctrl+Enter while
+editing to fill the selection, Ctrl+; for today's date, `Ctrl+A/C/X/V`, `Ctrl+Z/Y` (and `Ctrl+Shift+Z`), Shift+arrows or Shift+click to extend, Ctrl+click for extra
+ranges. With a range selected, Enter / Tab walk inside it (Shift goes backwards). Enter on the last row calls `onAppendRow(totalRows, 1)`. Clicking a row number, a column header or the corner
 selects whole rows, columns or everything. Dragging a selection or the fill handle auto-scrolls at the edges. In
 `readOnly`, copy, select-all and navigation stay available.
 
@@ -309,7 +334,9 @@ theme; toasts use fixed colors.
 
 ## Limitations
 
-Rows are virtualized, columns are not — keep the column count moderate. RTL layout, custom cell renderers, custom
+Rows are virtualized, columns are not — keep the column count moderate. Browsers cap the height of an element, so very
+tall sheets cannot be scrolled to the end: in Chrome (about 33.5 million px) that is roughly 1.19 million rows at 28px,
+or 590,000 at `zoom={2}`. RTL layout, custom cell renderers, custom
 editors and a configurable context menu are not available yet. A few built-in strings are English-only and not covered
 by `labels`: the "Invalid value" message when `validate` returns `false` (return a message string instead), the header
 button tooltips, and the `true` / `false` choices of boolean editors. The default wording is exported as
