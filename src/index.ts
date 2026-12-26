@@ -1,6 +1,8 @@
 export { VoxSheet } from "./VoxSheet"
 export { DEFAULT_LABELS } from "./labels"
 export { DEFAULT_ICONS } from "./icons"
+export { fillSeries } from "./core/series"
+export { columnLetters } from "./core/navigate"
 export type {
     CellAddress,
     CellContext,
@@ -22,10 +24,12 @@ export type {
     Icons,
     PlatformAdapter,
     Query,
+    RowId,
     Selection,
     SelectionStats,
     SelectOption,
     SortDirection,
+    SortMode,
     SortSpec,
     ToastKind,
     VoxLabels,

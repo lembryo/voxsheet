@@ -50,6 +50,17 @@ describe("parseInputValue", () => {
         expect(parseInputValue("maybe", "boolean")).toBe("maybe")
     })
 
+    it("reads only well-formed numbers", () => {
+        expect(parseInputValue(" １２．５ ", "number")).toBe(12.5)
+        expect(parseInputValue("-1,234,567.8", "number")).toBe(-1234567.8)
+        expect(parseInputValue("1e3", "number")).toBe(1000)
+        expect(parseInputValue("  ", "number")).toBeNull()
+        for (const raw of ["1,5", "0x10", "Infinity", "12abc", "1e999"]) {
+            expect(parseInputValue(raw, "number")).toBe(raw)
+            expect(numericValue(raw)).toBeNull()
+        }
+    })
+
     it("keeps dates as the raw string", () => {
         expect(parseInputValue("2024-01-31", "date")).toBe("2024-01-31")
         expect(parseInputValue("not a date", "date")).toBe("not a date")
@@ -83,7 +94,10 @@ describe("formatCellValue", () => {
 
     it("shows date strings as-is and epoch milliseconds as YYYY-MM-DD", () => {
         expect(formatCellValue("2024-01-31", col({ type: "date" }), 0)).toBe("2024-01-31")
-        expect(formatCellValue(Date.UTC(2024, 0, 31), col({ type: "date" }), 0)).toBe("2024-01-31")
+        // epoch ミリ秒は利用者の時刻帯の日付にする（編集欄の初期値も同じ）。
+        const ms = new Date(2024, 0, 31).getTime()
+        expect(formatCellValue(ms, col({ type: "date" }), 0)).toBe("2024-01-31")
+        expect(toDateInputValue(ms)).toBe("2024-01-31")
     })
 
     it("shows the label of the matching select option, else the raw value", () => {
@@ -109,6 +123,16 @@ describe("formatCellValue", () => {
         )
         // 数値でない値（入力ミスで残った文字列など）はそのまま出す。
         expect(formatCellValue("abc", c, 0)).toBe("abc")
+    })
+
+    it("formats a date-only string as that date in every time zone", () => {
+        const format = {
+            kind: "date" as const,
+            options: { timeZone: "America/New_York", day: "numeric" as const },
+        }
+        const c = col({ type: "date", format })
+        expect(formatCellValue("2024-01-31", c, 0)).toContain("31")
+        expect(formatCellValue("2024-01-31T00:00:00Z", c, 0)).toContain("30")
     })
 
     it("falls back to the type default when a date format cannot parse the value", () => {

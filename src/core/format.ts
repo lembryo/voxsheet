@@ -8,6 +8,16 @@ export const defaultAlign = (type: ColumnType | undefined): ColumnAlign => {
     return "left"
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/** 利用者の時刻帯での日付を YYYY-MM-DD にする。 */
+const toLocalIsoDate = (d: Date): string =>
+    [
+        String(d.getFullYear()).padStart(4, "0"),
+        String(d.getMonth() + 1).padStart(2, "0"),
+        String(d.getDate()).padStart(2, "0"),
+    ].join("-")
+
 /** epoch ミリ秒(number)または ISO 文字列を Date に変換する（失敗時 null）。 */
 const toDate = (value: CellValue): Date | null => {
     if (value === null || value === "") return null
@@ -45,13 +55,13 @@ export const findSelectOption = (
 
 /**
  * date 列のエディタ（input[type="date"]）に渡す初期文字列。ISO 文字列は日付部分を、
- * epoch ミリ秒は YYYY-MM-DD へ正規化する（日付として解釈できない値は空文字）。
+ * epoch ミリ秒は利用者の時刻帯の YYYY-MM-DD へ正規化する（日付として解釈できない値は空文字）。
  */
 export const toDateInputValue = (value: CellValue): string => {
     if (value === null) return ""
     if (typeof value === "string") return value.slice(0, 10)
     const d = toDate(value)
-    return d ? d.toISOString().slice(0, 10) : ""
+    return d ? toLocalIsoDate(d) : ""
 }
 
 /**
@@ -72,10 +82,16 @@ export const formatCellValue = (value: CellValue, column: Column, row: number): 
     if (format && format.kind === "date") {
         const d = toDate(value)
         if (d) {
+            // "2024-01-31" のような日付だけの値は UTC の 0 時と解釈される。利用者の時刻帯で
+            // 整形すると前日になる地域があるため、UTC のまま整形する。
+            const options =
+                typeof value === "string" && DATE_ONLY.test(value)
+                    ? { ...format.options, timeZone: "UTC" }
+                    : format.options
             return cachedFormatter(
                 dateFormatCache,
-                format.options,
-                () => new Intl.DateTimeFormat(undefined, format.options),
+                options,
+                () => new Intl.DateTimeFormat(undefined, options),
             ).format(d)
         }
     }
@@ -87,7 +103,7 @@ export const formatCellValue = (value: CellValue, column: Column, row: number): 
             // 既定は YYYY-MM-DD（ISO のまま表示できる場合はそれを優先）
             if (typeof value === "string") return value
             const d = toDate(value)
-            return d ? d.toISOString().slice(0, 10) : ""
+            return d ? toLocalIsoDate(d) : ""
         }
         case "select": {
             const option = findSelectOption(column.options, value)
@@ -96,6 +112,24 @@ export const formatCellValue = (value: CellValue, column: Column, row: number): 
         default:
             return String(value)
     }
+}
+
+const GROUPED_NUMBER = /^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$/
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
+
+/**
+ * 数値として読めれば number、読めなければ null を返す。全角の数字も読む。
+ * カンマは桁区切りの位置にあるときだけ外す（"1,5" を 15 と読み違えないため）。
+ */
+const parseNumber = (text: string): number | null => {
+    const s = text
+        .normalize("NFKC")
+        .trim()
+        .replace(/^\u2212/, "-")
+    const plain = GROUPED_NUMBER.test(s) ? s.replace(/,/g, "") : s
+    if (!NUMBER.test(plain)) return null
+    const n = Number(plain)
+    return Number.isFinite(n) ? n : null
 }
 
 /**
@@ -110,10 +144,8 @@ export const parseInputValue = (
 ): CellValue => {
     if (raw === "") return type === "string" || type === undefined ? "" : null
     switch (type) {
-        case "number": {
-            const n = Number(raw.replace(/,/g, ""))
-            return Number.isNaN(n) ? raw : n
-        }
+        case "number":
+            return raw.trim() === "" ? null : (parseNumber(raw) ?? raw)
         case "boolean": {
             const lower = raw.trim().toLowerCase()
             if (["true", "1", "yes", "y", "✓"].includes(lower)) return true
@@ -145,9 +177,5 @@ export const cellToClipboardText = (value: CellValue): string => {
 /** 数値として解釈できる場合に number を返す（統計用）。 */
 export const numericValue = (value: CellValue): number | null => {
     if (typeof value === "number") return value
-    if (typeof value === "string" && value.trim() !== "") {
-        const n = Number(value.replace(/,/g, ""))
-        return Number.isNaN(n) ? null : n
-    }
-    return null
+    return typeof value === "string" ? parseNumber(value) : null
 }

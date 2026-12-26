@@ -104,3 +104,66 @@ describe("default confirm", () => {
         await expect(result).resolves.toBe(true)
     })
 })
+
+describe("default clipboard without navigator.clipboard", () => {
+    const { readText, writeText } = resolvePlatform()
+
+    afterEach(() => {
+        Reflect.deleteProperty(document, "execCommand")
+    })
+
+    it("fails instead of pretending to have copied", async () => {
+        await expect(writeText("x")).rejects.toThrow()
+        await expect(readText()).rejects.toThrow()
+    })
+
+    it("falls back to the copy command and gives the focus back", async () => {
+        const input = document.body.appendChild(document.createElement("input"))
+        input.focus()
+        let copied = ""
+        document.execCommand = () => {
+            copied = (document.activeElement as HTMLTextAreaElement).value
+            return true
+        }
+        await writeText("a\tb")
+        expect(copied).toBe("a\tb")
+        expect(document.activeElement).toBe(input)
+        expect(document.querySelector("textarea")).toBeNull()
+    })
+})
+
+describe("accessibility of the built-in toast and dialog", () => {
+    const { notify, confirm } = resolvePlatform()
+
+    it("announces toasts, and an updated toast starts its time again", () => {
+        vi.useFakeTimers()
+        const id = notify("info", "first")
+        expect(document.querySelector("[role=status]")?.textContent).toBe("first")
+        vi.advanceTimersByTime(2000)
+        notify("info", "second", { id })
+        vi.advanceTimersByTime(2000)
+        expect(document.getElementById(id)?.textContent).toBe("second")
+        vi.advanceTimersByTime(1000)
+        expect(document.getElementById(id)).toBeNull()
+    })
+
+    it("names the dialog, keeps Tab inside, and returns the focus", async () => {
+        const input = document.body.appendChild(document.createElement("input"))
+        input.focus()
+        const result = confirm({ title: "T", message: "M" })
+        const modal = document.querySelector("[role=dialog]")!
+        const textOf = (name: string) =>
+            document.getElementById(modal.getAttribute(name) ?? "")?.textContent
+        expect(textOf("aria-labelledby")).toBe("T")
+        expect(textOf("aria-describedby")).toBe("M")
+        const tab = () =>
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }))
+        tab()
+        expect(document.activeElement?.textContent).toBe("Cancel")
+        tab()
+        expect(document.activeElement?.textContent).toBe("OK")
+        ;(document.activeElement as HTMLElement).click()
+        await expect(result).resolves.toBe(true)
+        expect(document.activeElement).toBe(input)
+    })
+})

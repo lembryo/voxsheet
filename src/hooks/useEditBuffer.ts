@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react"
-import type { CellEdit, CellValue } from "../types"
+import type { CellAddress, CellEdit, CellValue } from "../types"
+import { useLatest } from "./useLatest"
 
 const MAX_UNDO = 200
 
@@ -10,60 +11,38 @@ type Params = {
     onDirtyChange?: (hasChanges: boolean) => void
 }
 
+/** 1 セルの編集状態。edited が false なら未編集（元のデータを表示している）。 */
+type CellState = { edited: boolean; value: CellValue }
+
+/** Undo/Redo の 1 セル分。操作の前後の状態をそのまま覚え、戻すときは書き戻すだけにする。 */
+type Change = { row: number; col: number; before: CellState; after: CellState; base?: CellValue }
+
 /**
  * ローカル編集レイヤー。未コミットの編集を保持し、Undo/Redo と dirty 追跡を行う。
  * 永続化はしない（ホストが getLocalEdits を取り出してコミットする）。
  *
- * 元の値（original）はセルを初めて編集したときに記録し、そこへ戻ったら dirty を解除する。
- * 未取得（キャッシュ外）の行を貼り付け等で編集した場合は元の値が分からないため、その
- * セルは「元値不明」として扱い、Undo では null で塗り潰さずに編集自体を取り消す。
+ * 元の値（original）は、分かった時点で記録し、そこへ戻ったら dirty を解除する。
+ * 未取得（キャッシュ外）の行を貼り付け等で編集した場合は元の値が分からないため、記録せずに
+ * 編集だけを持つ。未編集の状態へ戻すときは編集を取り除き、null では塗り潰さない。
  */
 export const useEditBuffer = ({ onCellChange, onDirtyChange }: Params) => {
     const editsRef = useRef<Map<string, CellValue>>(new Map())
     const originalRef = useRef<Map<string, CellValue>>(new Map())
-    /** 元の値が分からないまま編集したセル（未取得行への貼り付け等）。 */
-    const unknownBaseRef = useRef<Set<string>>(new Set())
-    const undoRef = useRef<CellEdit[][]>([])
-    const redoRef = useRef<CellEdit[][]>([])
+    const undoRef = useRef<Change[][]>([])
+    const redoRef = useRef<Change[][]>([])
+    const onCellChangeRef = useLatest(onCellChange)
+    const onDirtyChangeRef = useLatest(onDirtyChange)
     // 編集の変化で再描画させるためのバージョン
     const [version, setVersion] = useState(0)
 
-    const notifyDirty = useCallback(() => {
-        onDirtyChange?.(editsRef.current.size > 0)
-    }, [onDirtyChange])
-
-    /**
-     * 1 セルへ値を適用する。base が undefined のときは「元値不明」として扱う
-     * （元値が分かっているセルは、その値に戻った時点で dirty を解除する）。
-     */
-    const applyValue = useCallback(
-        (row: number, col: number, value: CellValue, base: CellValue | undefined) => {
-            const key = keyOf(row, col)
-            if (base === undefined) {
-                unknownBaseRef.current.add(key)
-                originalRef.current.delete(key)
-                editsRef.current.set(key, value)
-                onCellChange?.({ row, col, oldValue: null, newValue: value })
-                return
-            }
-            // 元値が判明したら「不明」から昇格させる（後から行が読み込まれた場合など）。
-            if (!originalRef.current.has(key)) originalRef.current.set(key, base)
-            unknownBaseRef.current.delete(key)
-            const original = originalRef.current.get(key) ?? null
-            if (value === original) {
-                editsRef.current.delete(key)
-                originalRef.current.delete(key)
-            } else {
-                editsRef.current.set(key, value)
-            }
-            onCellChange?.({ row, col, oldValue: original, newValue: value })
-        },
-        [onCellChange],
-    )
+    const finishAction = useCallback(() => {
+        setVersion((v) => v + 1)
+        onDirtyChangeRef.current?.(editsRef.current.size > 0)
+    }, [onDirtyChangeRef])
 
     /**
      * 1 操作（複数セル）を適用し、Undo スタックに 1 アクションとして積む。
-     * isBaseKnown が false を返すセルは「元値不明」として記録する（未取得行など）。
+     * isBaseKnown が false を返すセルは元の値が分からないものとして扱う（未取得行など）。
      */
     const applyEdits = useCallback(
         (
@@ -72,76 +51,79 @@ export const useEditBuffer = ({ onCellChange, onDirtyChange }: Params) => {
             isBaseKnown?: (r: number, c: number) => boolean,
         ) => {
             if (edits.length === 0) return
-            for (const edit of edits) {
-                const known = isBaseKnown ? isBaseKnown(edit.row, edit.col) : true
-                applyValue(
-                    edit.row,
-                    edit.col,
-                    edit.newValue,
-                    known ? getBase(edit.row, edit.col) : undefined,
-                )
+            const changes: Change[] = []
+            for (const { row, col, newValue } of edits) {
+                const key = keyOf(row, col)
+                const before: CellState = editsRef.current.has(key)
+                    ? { edited: true, value: editsRef.current.get(key) ?? null }
+                    : { edited: false, value: null }
+                // 一度分かった元の値は、行がキャッシュから外れても使い続ける。
+                if (!originalRef.current.has(key) && (!isBaseKnown || isBaseKnown(row, col))) {
+                    originalRef.current.set(key, getBase(row, col))
+                }
+                const base = originalRef.current.get(key)
+                const edited = base === undefined || newValue !== base
+                if (edited) {
+                    editsRef.current.set(key, newValue)
+                } else {
+                    editsRef.current.delete(key)
+                    originalRef.current.delete(key)
+                }
+                changes.push({ row, col, before, after: { edited, value: newValue }, base })
+                onCellChangeRef.current?.({ row, col, oldValue: base ?? null, newValue })
             }
-            undoRef.current.push(edits)
+            undoRef.current.push(changes)
             if (undoRef.current.length > MAX_UNDO) undoRef.current.shift()
             redoRef.current = []
-            setVersion((v) => v + 1)
-            notifyDirty()
+            finishAction()
         },
-        [applyValue, notifyDirty],
+        [finishAction, onCellChangeRef],
     )
 
-    /**
-     * Undo/Redo で 1 セルを復元する。
-     * - 元値不明のセルは、Undo では編集自体を取り消して下位のデータを再表示させ、
-     *   Redo では編集を積み直す（null で塗り潰さない）。
-     * - original の記録が無い＝そのセルは現在クリーンなので、いま表示している値
-     *   （＝復元先と逆側の値）が元の値である。それを base として復元する。
-     */
-    const restoreValue = useCallback(
-        (
-            row: number,
-            col: number,
-            value: CellValue,
-            currentValue: CellValue,
-            dropIfUnknown: boolean,
-        ) => {
+    /** Undo/Redo で 1 セルを指定の状態へ戻す。 */
+    const restore = useCallback(
+        ({ row, col, base }: Change, state: CellState) => {
             const key = keyOf(row, col)
-            if (unknownBaseRef.current.has(key)) {
-                if (dropIfUnknown) editsRef.current.delete(key)
-                else editsRef.current.set(key, value)
-                onCellChange?.({ row, col, oldValue: currentValue, newValue: value })
-                return
+            const known = originalRef.current.has(key) ? originalRef.current.get(key) : base
+            if (state.edited) {
+                editsRef.current.set(key, state.value)
+                if (known !== undefined) originalRef.current.set(key, known)
+            } else {
+                editsRef.current.delete(key)
+                originalRef.current.delete(key)
+                // 元の値が分からないまま編集を取り消したときは、伝えられる値が無いので通知しない
+                //（null を伝えると、都度保存するホストが元の値を消してしまう）。
+                if (known === undefined) return
             }
-            const base = originalRef.current.has(key)
-                ? (originalRef.current.get(key) as CellValue)
-                : currentValue
-            applyValue(row, col, value, base)
+            onCellChangeRef.current?.({
+                row,
+                col,
+                oldValue: known ?? null,
+                newValue: state.edited ? state.value : (known ?? null),
+            })
         },
-        [applyValue, onCellChange],
+        [onCellChangeRef],
     )
 
-    const undo = useCallback(() => {
-        const action = undoRef.current.pop()
-        if (!action) return
-        for (let i = action.length - 1; i >= 0; i--) {
-            const edit = action[i]!
-            restoreValue(edit.row, edit.col, edit.oldValue, edit.newValue, true)
-        }
-        redoRef.current.push(action)
-        setVersion((v) => v + 1)
-        notifyDirty()
-    }, [restoreValue, notifyDirty])
+    /** 直前の操作を取り消す。戻したセルの位置を返す（無ければ空）。 */
+    const undo = useCallback((): CellAddress[] => {
+        const changes = undoRef.current.pop()
+        if (!changes) return []
+        for (let i = changes.length - 1; i >= 0; i--) restore(changes[i]!, changes[i]!.before)
+        redoRef.current.push(changes)
+        finishAction()
+        return changes.map(({ row, col }) => ({ row, col }))
+    }, [restore, finishAction])
 
-    const redo = useCallback(() => {
-        const action = redoRef.current.pop()
-        if (!action) return
-        for (const edit of action) {
-            restoreValue(edit.row, edit.col, edit.newValue, edit.oldValue, false)
-        }
-        undoRef.current.push(action)
-        setVersion((v) => v + 1)
-        notifyDirty()
-    }, [restoreValue, notifyDirty])
+    /** 取り消した操作をやり直す。変わったセルの位置を返す（無ければ空）。 */
+    const redo = useCallback((): CellAddress[] => {
+        const changes = redoRef.current.pop()
+        if (!changes) return []
+        for (const change of changes) restore(change, change.after)
+        undoRef.current.push(changes)
+        finishAction()
+        return changes.map(({ row, col }) => ({ row, col }))
+    }, [restore, finishAction])
 
     const getEditedValue = useCallback((row: number, col: number): CellValue | undefined => {
         const key = keyOf(row, col)
@@ -171,12 +153,10 @@ export const useEditBuffer = ({ onCellChange, onDirtyChange }: Params) => {
     const clear = useCallback(() => {
         editsRef.current.clear()
         originalRef.current.clear()
-        unknownBaseRef.current.clear()
         undoRef.current = []
         redoRef.current = []
-        setVersion((v) => v + 1)
-        onDirtyChange?.(false)
-    }, [onDirtyChange])
+        finishAction()
+    }, [finishAction])
 
     const canUndo = useCallback(() => undoRef.current.length > 0, [])
     const canRedo = useCallback(() => redoRef.current.length > 0, [])

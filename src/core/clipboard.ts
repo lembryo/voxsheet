@@ -61,8 +61,35 @@ const buildDelimited = (
 }
 
 /** Excel 互換のタブ区切りテキスト（クリップボード用）。 */
-export const buildTsv = (rects: Rect[], getValue: (row: number, col: number) => string): string =>
-    buildDelimited(rects, getValue, "\t")
+export const buildTsv = (rects: Rect[], getValue: (row: number, col: number) => string): string => {
+    if (rects.length === 0) return ""
+    const text = buildDelimited(rects, getValue, "\t")
+    // 最後の行が空セル 1 つだけだと、改行が無ければ行として読み戻せない。
+    return text === "" || text.endsWith("\n") ? `${text}\n` : text
+}
+
+/**
+ * 位置 start の引用符で始まるセルを読む。閉じる引用符の直後が区切り・改行・末尾でなければ、
+ * 囲みではなくただの文字（例: `"A" 級`）なので null を返す。
+ */
+const readQuotedCell = (text: string, start: number): { value: string; next: number } | null => {
+    let value = ""
+    let i = start + 1
+    while (i < text.length) {
+        const quote = text.indexOf('"', i)
+        if (quote < 0) return null
+        value += text.slice(i, quote)
+        const after = text[quote + 1]
+        if (after === '"') {
+            value += '"'
+            i = quote + 2
+            continue
+        }
+        const closed = after === undefined || after === "\t" || after === "\n" || after === "\r"
+        return closed ? { value, next: quote + 1 } : null
+    }
+    return null
+}
 
 /** CSV テキスト（エクスポート用）。 */
 export const buildCsv = (rects: Rect[], getValue: (row: number, col: number) => string): string =>
@@ -70,18 +97,21 @@ export const buildCsv = (rects: Rect[], getValue: (row: number, col: number) => 
 
 /**
  * TSV/Excel 形式のクリップボードテキストを 2 次元配列にパースする。
- * ダブルクオートで囲まれたセル内のタブ・改行・"" を正しく扱う。
+ * ダブルクオートで囲まれたセル内のタブ・改行・"" を正しく扱う。囲みとみなすのはセルの先頭に
+ * ある引用符だけなので、`5" pipe` のような値はそのまま読む。
  */
 export const parseTsv = (text: string): string[][] => {
     const rows: string[][] = []
     let row: string[] = []
     let cell = ""
-    let inQuotes = false
+    // セルの先頭にいるか（引用符を囲みとみなすかの判定に使う）。
+    let atCellStart = true
     let i = 0
 
     const pushCell = () => {
         row.push(cell)
         cell = ""
+        atCellStart = true
     }
     const pushRow = () => {
         pushCell()
@@ -91,25 +121,14 @@ export const parseTsv = (text: string): string[][] => {
 
     while (i < text.length) {
         const ch = text[i]!
-        if (inQuotes) {
-            if (ch === '"') {
-                if (text[i + 1] === '"') {
-                    cell += '"'
-                    i += 2
-                    continue
-                }
-                inQuotes = false
-                i++
+        if (ch === '"' && atCellStart) {
+            const quoted = readQuotedCell(text, i)
+            if (quoted) {
+                cell = quoted.value
+                atCellStart = false
+                i = quoted.next
                 continue
             }
-            cell += ch
-            i++
-            continue
-        }
-        if (ch === '"') {
-            inQuotes = true
-            i++
-            continue
         }
         if (ch === "\t") {
             pushCell()
@@ -124,9 +143,10 @@ export const parseTsv = (text: string): string[][] => {
             continue
         }
         cell += ch
+        atCellStart = false
         i++
     }
     // 末尾セル/行の確定（末尾が空でない場合のみ行を作る）
-    if (cell !== "" || row.length > 0) pushRow()
+    if (!atCellStart || row.length > 0) pushRow()
     return rows
 }

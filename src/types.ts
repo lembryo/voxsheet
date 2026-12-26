@@ -1,4 +1,9 @@
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, } from "react"
+import type {
+    CSSProperties,
+    KeyboardEvent as ReactKeyboardEvent,
+    ReactElement,
+    ReactNode,
+} from "react"
 
 /**
  * セル値。JSON シリアライズ可能な型に限定する。
@@ -49,6 +54,12 @@ export type Column = {
      * label（無ければ実値）になる。type="select" 以外では無視される。
      */
     options?: SelectOption[]
+    /**
+     * 長い値や改行を含む値を、セルの中で折り返して表示する。行の高さは変わらないので、
+     * 複数行を見せたいときは rowHeight を大きくする。文字列の列では編集欄が複数行になり、
+     * Alt+Enter で改行できる。
+     */
+    wrap?: boolean
 }
 
 export type SortDirection = "asc" | "desc"
@@ -80,6 +91,9 @@ export type Query = {
     search?: string
 }
 
+/** 行 ID。データベースの連番や UUID など。 */
+export type RowId = string | number
+
 /**
  * チャンク取得の戻り値。
  * data[i][j] = i 行目 j 列目、ids[i] が行 ID、ordinals[i] が表示順序。
@@ -89,7 +103,7 @@ export type Query = {
  */
 export type FetchResult = {
     data: CellValue[][]
-    ids: number[]
+    ids: RowId[]
     ordinals: (number | null)[]
     total?: number
 }
@@ -141,6 +155,18 @@ export type VoxLabels = {
     contextInsertRowBelow: string
     contextDeleteRows: string
     contextExportCsv: string
+    /** 列見出しの右クリックメニュー */
+    contextInsertColumnLeft: string
+    contextInsertColumnRight: string
+    contextDeleteColumns: string
+    contextHideColumns: string
+    contextSortAscending: string
+    contextSortDescending: string
+    contextFilter: string
+    /** 列見出しのボタン（ツールチップと読み上げ。読み上げでは後ろに列名が付く） */
+    filterButton: string
+    sortButton: string
+    addColumn: string
     contextUndo: string
     contextRedo: string
     sortOptions: string
@@ -153,6 +179,12 @@ export type VoxLabels = {
     selectionTooLarge: string
     /** 貼り付けが表の外にはみ出して一部が貼れなかったときの通知文言。 */
     pasteClipped: string
+    /** validate が false を返したとき・日付が途中までしか入っていないとき */
+    invalidValue: string
+    /** クリップボードに書けなかったとき */
+    copyFailed: string
+    /** 待っている間に並べ替えや絞り込みが変わり、操作を取りやめたとき */
+    changedWhileWaiting: string
 }
 
 // --- プラットフォームアダプタ ---
@@ -188,7 +220,17 @@ export type VoxSheetHandle = {
     scrollToCell: (row: number, col: number) => void
     focusCell: (row: number, col: number) => void
     getSelection: () => Selection[]
+    /** 選択を置き換える。いまのセルが新しい範囲の外なら、最後の範囲の起点へ移る。 */
     setSelection: (sel: Selection[]) => void
+    /** いまのセル（入力やキー操作の対象）。無ければ null。 */
+    getActiveCell: () => CellAddress | null
+    /**
+     * セルの値（整形前。未保存の編集を反映）。まだ取得していない行や表の外は undefined、
+     * 値が空のセルは null。
+     */
+    getCellValue: (row: number, col: number) => CellValue | undefined
+    /** fetchRows が ids で返した行 ID。まだ取得していない行や表の外は undefined。 */
+    getRowId: (row: number) => RowId | undefined
     startEdit: (row: number, col: number) => void
     /** 未コミット編集の取り出し */
     getLocalEdits: () => CellEdit[]
@@ -216,6 +258,13 @@ export type VoxSheetProps = {
     rowHeight?: number
     /** フォントと行高をセットで切替。既定 "normal"。 */
     density?: "compact" | "normal" | "comfortable"
+    /**
+     * 表示倍率（controlled）。0.5〜2.0、既定 1。行の高さ・文字・列幅をまとめて拡大縮小する。
+     * onColumnResize や Column.width の値は倍率 1 のときの幅のまま。
+     */
+    zoom?: number
+    /** 列名の上に A, B, C… を表示するか。既定 false。 */
+    showColumnLetters?: boolean
     /** 列幅既定(px)。既定 120。 */
     defaultColumnWidth?: number
     /**
@@ -270,6 +319,14 @@ export type VoxSheetProps = {
     onColumnRename?: (col: number, newName: string) => void
     /** 列追加要求。未指定で追加ボタン非表示。 */
     onAddColumn?: (atCol: number) => void
+    /** 列の挿入要求（列見出しの右クリックメニュー）。未指定・readOnly で項目非表示。 */
+    onInsertColumn?: (atCol: number, pos: "left" | "right") => void
+    /** 列の削除要求（列見出しの右クリックメニュー）。未指定・readOnly で項目非表示。 */
+    onDeleteColumns?: (cols: number[]) => void
+    /** 列を隠す要求（列見出しの右クリックメニュー）。未指定で項目非表示。 */
+    onHideColumns?: (cols: number[]) => void
+    /** Ctrl+ホイールでの拡大縮小の要求。未指定ならブラウザの拡大縮小に任せる。 */
+    onZoomChange?: (zoom: number) => void
     /** 列のドラッグ並べ替え。未指定でヘッダのドラッグ無効（列順はホストが controlled で反映）。 */
     onColumnReorder?: (from: number, to: number) => void
     /** ローカル編集の都度。 */
@@ -287,18 +344,24 @@ export type VoxSheetProps = {
     onInsertRow?: (atRow: number, pos: "above" | "below") => void
     /** 行削除要求。 */
     onDeleteRows?: (rows: number[]) => void
-    /** フィルハンドルのドラッグ／ダブルクリック。 */
+    /**
+     * フィルハンドルのドラッグ／ダブルクリック。copy は Ctrl（Mac は Cmd）を押しながら
+     * 操作したとき true（続きを作らずにくり返す）。
+     */
     onAutoFill?: (p: {
         sourceRange: Selection
         direction: "down" | "up" | "left" | "right"
         toEnd: boolean
+        copy?: boolean
     }) => void
     /** 選択変更。 */
     onSelectionChange?: (selection: Selection[]) => void
+    /** いまのセルが変わったとき。無くなったら null。 */
+    onActiveCellChange?: (cell: CellAddress | null) => void
     /** 選択集計（合計/平均/件数）。 */
     onSelectionStats?: (stats: SelectionStats | null) => void
     /** 既定キー処理前にフック（preventDefault で抑止）。 */
     onCellKeyDown?: (e: ReactKeyboardEvent, ctx: CellContext) => void
-    /** 取得/コミット/クリップボード操作の失敗。 */
+    /** 取得/行の追加（commit）/クリップボード操作の失敗。 */
     onError?: (err: unknown, ctx: { phase: "fetch" | "commit" | "clipboard" }) => void
 }

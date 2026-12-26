@@ -4,6 +4,8 @@
  */
 
 .vox-sheet {
+    /* 日付・選択欄やスクロールバーなど、ブラウザが描く部品の配色 */
+    color-scheme: light;
     /* テーマ変数（ライト既定） */
     --vox-color-bg: #ffffff;
     --vox-color-fg: #1f2328;
@@ -63,6 +65,7 @@
 /* ダークモード: prefers-color-scheme 自動追従（data-vox-theme で強制可） */
 @media (prefers-color-scheme: dark) {
     .vox-sheet:not([data-vox-theme="light"]) {
+        color-scheme: dark;
         --vox-color-bg: #0d1117;
         --vox-color-fg: #e6edf3;
         --vox-color-muted: #8b949e;
@@ -81,6 +84,7 @@
 }
 
 .vox-sheet[data-vox-theme="dark"] {
+    color-scheme: dark;
     --vox-color-bg: #0d1117;
     --vox-color-fg: #e6edf3;
     --vox-color-muted: #8b949e;
@@ -136,13 +140,43 @@
     background: var(--vox-color-header-bg);
 }
 
-/* 列ドラッグ中の見た目とドロップ位置インジケータ（左端に挿入線）。 */
+/* 列全体を選択中の見出し。固定列では下を流れる列が透けないよう、不透明の地色に重ねる。 */
+.vox-header-cell--selected {
+    background-color: var(--vox-color-header-bg);
+    background-image: linear-gradient(var(--vox-color-selection-bg), var(--vox-color-selection-bg));
+}
+
+/* 列名の上に英字（A, B, C…）を出すとき。英字の分だけヘッダを高くする。 */
+.vox-header--letters .vox-header-cell {
+    height: calc(var(--vox-row-height) + var(--vox-font-size) * 1.2);
+    padding-top: calc(var(--vox-font-size) * 1.2);
+}
+
+.vox-column-letter {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(var(--vox-font-size) * 1.2);
+    color: var(--vox-color-muted);
+    font-size: 0.8em;
+    font-weight: 400;
+    line-height: calc(var(--vox-font-size) * 1.2);
+    text-align: center;
+    pointer-events: none;
+}
+
+/* 列ドラッグ中の見た目とドロップ位置インジケータ（入る側の端に挿入線）。 */
 .vox-header-cell--dragging {
     opacity: 0.5;
 }
 
 .vox-header-cell--drop {
     box-shadow: inset 2px 0 0 0 var(--vox-color-accent);
+}
+
+.vox-header-cell--drop-after {
+    box-shadow: inset -2px 0 0 0 var(--vox-color-accent);
 }
 
 .vox-header-label {
@@ -242,7 +276,9 @@
 .vox-row-header {
     position: sticky;
     left: 0;
-    z-index: 1;
+    /* 横スクロールで流れてくるセル・固定列・選択枠より手前に置く。
+       重なりの順: 選択枠 1 < 固定列 2 < 固定列の選択枠 3 < 行番号 4 */
+    z-index: 4;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -258,7 +294,8 @@
 }
 
 .vox-row-header--selected {
-    background: var(--vox-color-selection-bg);
+    background-color: var(--vox-color-header-bg);
+    background-image: linear-gradient(var(--vox-color-selection-bg), var(--vox-color-selection-bg));
     color: var(--vox-color-fg);
 }
 
@@ -312,6 +349,19 @@
     background: var(--vox-color-bg);
 }
 
+/* 固定列の境目。固定行の帯（.vox-frozen-band）の下線と同じ太さにする。 */
+.vox-cell--frozen-last,
+.vox-header-cell--frozen-last {
+    border-right: 2px solid var(--vox-color-border);
+}
+
+/* 折り返し（Column.wrap）。行の高さは変わらないので、入りきらない分は隠れる。 */
+.vox-cell--wrap {
+    align-items: flex-start;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .vox-cell--selected {
     background: var(--vox-color-selection-bg);
 }
@@ -336,7 +386,7 @@
 /* 選択範囲を 1 本の枠線で囲うオーバーレイ（レンジごとに 1 枚）。 */
 .vox-selection-outline {
     position: absolute;
-    z-index: 2;
+    z-index: 1;
     pointer-events: none;
     box-sizing: border-box;
     border: 2px solid var(--vox-color-selection-border);
@@ -355,6 +405,16 @@
 .vox-cell--frozen-col.vox-cell--selected {
     background-color: var(--vox-color-bg);
     background-image: linear-gradient(var(--vox-color-selection-bg), var(--vox-color-selection-bg));
+}
+
+/* 未コミット編集といまのセルも、固定列でほかの列と同じ見た目にする。 */
+.vox-cell--frozen-col.vox-cell--dirty:not(.vox-cell--selected) {
+    background-color: var(--vox-color-bg);
+    background-image: linear-gradient(var(--vox-color-dirty-bg), var(--vox-color-dirty-bg));
+}
+
+.vox-cell--frozen-col.vox-cell--active {
+    background-image: none;
 }
 
 .vox-cell--frozen-col.vox-cell--search-hit {
@@ -384,6 +444,14 @@
     color: var(--vox-color-fg);
     font: inherit;
     user-select: text;
+}
+
+/* 複数行の編集欄（Column.wrap の文字列の列） */
+.vox-cell-textarea {
+    display: block;
+    resize: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 /* IME プロキシ: 非編集時のフォーカス保持用 textarea。通常は不可視で、composition 中のみ
@@ -419,13 +487,14 @@
     background: var(--vox-color-active-border);
     border: 1px solid var(--vox-color-bg);
     cursor: crosshair;
-    z-index: 3;
+    z-index: 1;
 }
 
 /* オーバーレイ（ローディング/空/エラー） */
 .vox-overlay {
     position: absolute;
     inset: 0;
+    z-index: 5;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -524,6 +593,7 @@
     padding: 10px 14px;
     border-radius: 6px;
     color: #fff;
+    cursor: pointer;
     font-family: system-ui,
     -apple-system,
     "Segoe UI",
