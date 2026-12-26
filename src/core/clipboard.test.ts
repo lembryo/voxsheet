@@ -69,3 +69,25 @@ describe("buildTsv / buildCsv", () => {
         expect(buildTsv([], coord)).toBe("")
     })
 })
+
+describe("quotes and blank cells", () => {
+    it("treats a quote as a wrapper only at the start of a cell", () => {
+        expect(parseTsv('5" pipe\tA\n6" pipe\tB')).toEqual([
+            ['5" pipe', "A"],
+            ['6" pipe', "B"],
+        ])
+        expect(parseTsv('"A" grade\tx')).toEqual([['"A" grade', "x"]])
+        expect(parseTsv('"unclosed\tx\ny')).toEqual([['"unclosed', "x"], ["y"]])
+        expect(parseTsv('"a\tb\n""c"""\t""')).toEqual([['a\tb\n"c"', ""]])
+    })
+
+    it("keeps a blank last row through copy and paste", () => {
+        const column = (values: string[]) =>
+            parseTsv(
+                buildTsv([{ r1: 0, r2: values.length - 1, c1: 0, c2: 0 }], (r) => values[r] ?? ""),
+            )
+        expect(column(["a", ""])).toEqual([["a"], [""]])
+        expect(column([""])).toEqual([[""]])
+        expect(column(["a", "b"])).toEqual([["a"], ["b"]])
+    })
+})

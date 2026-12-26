@@ -91,6 +91,9 @@ export type Query = {
     search?: string
 }
 
+/** 行 ID。データベースの連番や UUID など。 */
+export type RowId = string | number
+
 /**
  * チャンク取得の戻り値。
  * data[i][j] = i 行目 j 列目、ids[i] が行 ID、ordinals[i] が表示順序。
@@ -100,7 +103,7 @@ export type Query = {
  */
 export type FetchResult = {
     data: CellValue[][]
-    ids: number[]
+    ids: RowId[]
     ordinals: (number | null)[]
     total?: number
 }
@@ -160,6 +163,10 @@ export type VoxLabels = {
     contextSortAscending: string
     contextSortDescending: string
     contextFilter: string
+    /** 列見出しのボタン（ツールチップと読み上げ。読み上げでは後ろに列名が付く） */
+    filterButton: string
+    sortButton: string
+    addColumn: string
     contextUndo: string
     contextRedo: string
     sortOptions: string
@@ -172,6 +179,12 @@ export type VoxLabels = {
     selectionTooLarge: string
     /** 貼り付けが表の外にはみ出して一部が貼れなかったときの通知文言。 */
     pasteClipped: string
+    /** validate が false を返したとき・日付が途中までしか入っていないとき */
+    invalidValue: string
+    /** クリップボードに書けなかったとき */
+    copyFailed: string
+    /** 待っている間に並べ替えや絞り込みが変わり、操作を取りやめたとき */
+    changedWhileWaiting: string
 }
 
 // --- プラットフォームアダプタ ---
@@ -216,6 +229,8 @@ export type VoxSheetHandle = {
      * 値が空のセルは null。
      */
     getCellValue: (row: number, col: number) => CellValue | undefined
+    /** fetchRows が ids で返した行 ID。まだ取得していない行や表の外は undefined。 */
+    getRowId: (row: number) => RowId | undefined
     startEdit: (row: number, col: number) => void
     /** 未コミット編集の取り出し */
     getLocalEdits: () => CellEdit[]
@@ -347,6 +362,6 @@ export type VoxSheetProps = {
     onSelectionStats?: (stats: SelectionStats | null) => void
     /** 既定キー処理前にフック（preventDefault で抑止）。 */
     onCellKeyDown?: (e: ReactKeyboardEvent, ctx: CellContext) => void
-    /** 取得/コミット/クリップボード操作の失敗。 */
+    /** 取得/行の追加（commit）/クリップボード操作の失敗。 */
     onError?: (err: unknown, ctx: { phase: "fetch" | "commit" | "clipboard" }) => void
 }

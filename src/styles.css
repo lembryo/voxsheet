@@ -4,6 +4,8 @@
  */
 
 .vox-sheet {
+    /* 日付・選択欄やスクロールバーなど、ブラウザが描く部品の配色 */
+    color-scheme: light;
     /* テーマ変数（ライト既定） */
     --vox-color-bg: #ffffff;
     --vox-color-fg: #1f2328;
@@ -63,6 +65,7 @@
 /* ダークモード: prefers-color-scheme 自動追従（data-vox-theme で強制可） */
 @media (prefers-color-scheme: dark) {
     .vox-sheet:not([data-vox-theme="light"]) {
+        color-scheme: dark;
         --vox-color-bg: #0d1117;
         --vox-color-fg: #e6edf3;
         --vox-color-muted: #8b949e;
@@ -81,6 +84,7 @@
 }
 
 .vox-sheet[data-vox-theme="dark"] {
+    color-scheme: dark;
     --vox-color-bg: #0d1117;
     --vox-color-fg: #e6edf3;
     --vox-color-muted: #8b949e;
@@ -134,6 +138,12 @@
 /* 固定列（ヘッダ）: sticky-left。背景でスクロールする列を隠す（sticky 位置は JS で付与）。 */
 .vox-header-cell--frozen-col {
     background: var(--vox-color-header-bg);
+}
+
+/* 列全体を選択中の見出し。固定列では下を流れる列が透けないよう、不透明の地色に重ねる。 */
+.vox-header-cell--selected {
+    background-color: var(--vox-color-header-bg);
+    background-image: linear-gradient(var(--vox-color-selection-bg), var(--vox-color-selection-bg));
 }
 
 /* 列名の上に英字（A, B, C…）を出すとき。英字の分だけヘッダを高くする。 */
@@ -266,7 +276,9 @@
 .vox-row-header {
     position: sticky;
     left: 0;
-    z-index: 1;
+    /* 横スクロールで流れてくるセル・固定列・選択枠より手前に置く。
+       重なりの順: 選択枠 1 < 固定列 2 < 固定列の選択枠 3 < 行番号 4 */
+    z-index: 4;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -282,7 +294,8 @@
 }
 
 .vox-row-header--selected {
-    background: var(--vox-color-selection-bg);
+    background-color: var(--vox-color-header-bg);
+    background-image: linear-gradient(var(--vox-color-selection-bg), var(--vox-color-selection-bg));
     color: var(--vox-color-fg);
 }
 
@@ -373,7 +386,7 @@
 /* 選択範囲を 1 本の枠線で囲うオーバーレイ（レンジごとに 1 枚）。 */
 .vox-selection-outline {
     position: absolute;
-    z-index: 2;
+    z-index: 1;
     pointer-events: none;
     box-sizing: border-box;
     border: 2px solid var(--vox-color-selection-border);
@@ -392,6 +405,16 @@
 .vox-cell--frozen-col.vox-cell--selected {
     background-color: var(--vox-color-bg);
     background-image: linear-gradient(var(--vox-color-selection-bg), var(--vox-color-selection-bg));
+}
+
+/* 未コミット編集といまのセルも、固定列でほかの列と同じ見た目にする。 */
+.vox-cell--frozen-col.vox-cell--dirty:not(.vox-cell--selected) {
+    background-color: var(--vox-color-bg);
+    background-image: linear-gradient(var(--vox-color-dirty-bg), var(--vox-color-dirty-bg));
+}
+
+.vox-cell--frozen-col.vox-cell--active {
+    background-image: none;
 }
 
 .vox-cell--frozen-col.vox-cell--search-hit {
@@ -464,13 +487,14 @@
     background: var(--vox-color-active-border);
     border: 1px solid var(--vox-color-bg);
     cursor: crosshair;
-    z-index: 3;
+    z-index: 1;
 }
 
 /* オーバーレイ（ローディング/空/エラー） */
 .vox-overlay {
     position: absolute;
     inset: 0;
+    z-index: 5;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -569,6 +593,7 @@
     padding: 10px 14px;
     border-radius: 6px;
     color: #fff;
+    cursor: pointer;
     font-family: system-ui,
     -apple-system,
     "Segoe UI",

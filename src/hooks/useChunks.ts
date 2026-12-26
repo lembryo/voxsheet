@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { CellValue, Column, FetchRowsFn, FilterSpec, SortSpec } from "../types"
+import type { CellValue, Column, FetchRowsFn, FilterSpec, RowId, SortSpec } from "../types"
+import { useLatest } from "./useLatest"
 
 const CHUNK = 200
 const BULK_CHUNK = 2000
@@ -12,7 +13,8 @@ const FETCH_DEBOUNCE_MS = 80
 const MAX_CACHED_CHUNKS = 64
 
 // ordinal が null の行は行番号（gutter）を空欄で描画する（host が明示的に null を渡した場合）。
-export type VisibleRow = { values: CellValue[]; id: number; ordinal: number | null }
+// id はホストが ids で返したときだけ入る。
+export type VisibleRow = { values: CellValue[]; id: RowId | undefined; ordinal: number | null }
 
 export type ChunkStatus = "idle" | "loading" | "error"
 
@@ -62,7 +64,8 @@ export const invalidationKeyOf = (
 /**
  * ビューポート範囲をチャンク単位で取得・キャッシュするフック。
  * - sort/filters/search/columns/queryKey の変化でキャッシュを無効化して再取得する。
- * - 取得は debounce し、各取得は AbortSignal で中断可能。
+ * - 取得は debounce し、画面から外れたチャンクの取得は AbortSignal で中断する。
+ * - 失敗したチャンクは自動では取り直さない（retryFailed か、画面から一度外れるまで）。
  * - キャッシュは LRU（MAX_CACHED_CHUNKS）で上限管理する。
  * - fetchRange で任意範囲のバルク取得（大量コピー/エクスポート用）を提供する。
  */
@@ -82,7 +85,8 @@ export const useChunks = (params: Params) => {
     } = params
 
     const cacheRef = useRef<Map<number, VisibleRow[]>>(new Map())
-    const pendingRef = useRef<Set<number>>(new Set())
+    /** 取得中のチャンク offset と、その中断用コントローラ。 */
+    const pendingRef = useRef<Map<number, AbortController>>(new Map())
     const controllersRef = useRef<Set<AbortController>>(new Set())
     /** 取得に失敗したチャンク offset。成功・不要になった時点で外す（error 表示の根拠）。 */
     const failedRef = useRef<Set<number>>(new Set())
@@ -92,6 +96,9 @@ export const useChunks = (params: Params) => {
     const [respTotal, setRespTotal] = useState<number | null>(null)
     const respTotalRef = useRef<number | null>(null)
     const [status, setStatus] = useState<ChunkStatus>("idle")
+    // いまのクエリで一度でも取得に成功したか（「まだ分からない」と「0 件」を見分ける）。
+    const [loaded, setLoaded] = useState(false)
+    const onErrorRef = useLatest(onError)
     // 現在の実効総数（レスポンス優先・D26。無ければ prop）。
     const total = respTotal ?? totalRows
 
@@ -117,6 +124,13 @@ export const useChunks = (params: Params) => {
         setRespTotal(null)
         // 旧クエリのエラー状態も引きずらない。
         setStatus("idle")
+        setLoaded(false)
+    }, [])
+
+    /** 取得中・失敗の残りから状態を決める。 */
+    const updateStatus = useCallback(() => {
+        if (pendingRef.current.size > 0) setStatus("loading")
+        else setStatus(failedRef.current.size > 0 ? "error" : "idle")
     }, [])
 
     // 無効化（controlled 状態 / queryKey の変化）
@@ -139,7 +153,7 @@ export const useChunks = (params: Params) => {
     const toVisibleRows = useCallback(
         (
             data: CellValue[][],
-            ids: number[],
+            ids: RowId[],
             ordinals: (number | null)[],
             offset: number,
         ): VisibleRow[] =>
@@ -149,7 +163,7 @@ export const useChunks = (params: Params) => {
                 const ord = ordinals[i]
                 return {
                     values,
-                    id: ids[i] ?? offset + i + 1,
+                    id: ids[i],
                     ordinal: ord === undefined ? offset + i + 1 : ord,
                 }
             }),
@@ -181,6 +195,8 @@ export const useChunks = (params: Params) => {
         const needed = [...new Set(offsets)]
         const targets = needed.filter((o) => {
             if (cacheRef.current.has(o) || pendingRef.current.has(o)) return false
+            // 失敗したチャンクを再描画のたびに取り直すと、失敗し続ける限り要求が止まらない。
+            if (failedRef.current.has(o)) return false
             if (o < effectiveTotal) return true
             // 総数が未確定（レスポンス未着）の間は、totalRows が 0 でも先頭チャンクを取得して
             // 総数を確定させる。これが無いと totalRows=0 で始めたホスト（README の
@@ -188,8 +204,15 @@ export const useChunks = (params: Params) => {
             return knownTotal === null && o === 0
         })
 
-        // 画面から外れた（もう必要ない）チャンクの失敗は引きずらない。
         const neededSet = new Set(needed)
+        // 画面から外れたチャンクの取得は止める。
+        for (const [offset, controller] of pendingRef.current) {
+            if (neededSet.has(offset)) continue
+            controller.abort()
+            pendingRef.current.delete(offset)
+            controllersRef.current.delete(controller)
+        }
+        // 画面から外れた（もう必要ない）チャンクの失敗は引きずらない。
         for (const offset of failedRef.current) {
             if (!neededSet.has(offset)) failedRef.current.delete(offset)
         }
@@ -203,15 +226,17 @@ export const useChunks = (params: Params) => {
             }
         }
 
-        if (targets.length === 0) {
-            setStatus(failedRef.current.size > 0 ? "error" : "idle")
-            return
+        // LRU 追い出し: 今必要なチャンクは残し、古いものから上限まで削る。
+        const evict = () => {
+            for (const key of cacheRef.current.keys()) {
+                if (cacheRef.current.size <= MAX_CACHED_CHUNKS) break
+                if (!neededSet.has(key)) cacheRef.current.delete(key)
+            }
         }
 
-        setStatus("loading")
         const jobs = targets.map(async (offset) => {
-            pendingRef.current.add(offset)
             const controller = new AbortController()
+            pendingRef.current.set(offset, controller)
             controllersRef.current.add(controller)
             // 常に 1 チャンク分を要求する。総数が未確定（初回や stale）でも
             // チャンク満杯を取りに行き、サーバ側が末尾でクランプして返す。
@@ -234,32 +259,26 @@ export const useChunks = (params: Params) => {
                 )
                 failedRef.current.delete(offset)
                 if (typeof result.total === "number") setTotalFromResponse(result.total)
+                setLoaded(true)
+                // 届いたチャンクから順に表示する（遅いチャンクを待たない）。
+                evict()
+                rebuildVisible()
             } catch (error) {
-                if (!controller.signal.aborted) {
-                    failedRef.current.add(offset)
-                    onError?.(error, { phase: "fetch" })
-                }
+                if (controller.signal.aborted) return
+                failedRef.current.add(offset)
+                onErrorRef.current?.(error, { phase: "fetch" })
             } finally {
-                pendingRef.current.delete(offset)
-                controllersRef.current.delete(controller)
+                // 中断済みの取得は、その時点で取得中の一覧から外してある。同じ offset で
+                // 始まった新しい取得を消さないよう、自分のものだけを外す。
+                if (pendingRef.current.get(offset) === controller) {
+                    pendingRef.current.delete(offset)
+                    controllersRef.current.delete(controller)
+                    updateStatus()
+                }
             }
         })
-
+        updateStatus()
         await Promise.all(jobs)
-
-        // LRU 追い出し: 今必要なチャンクは残し、古いものから上限まで削る。
-        if (cacheRef.current.size > MAX_CACHED_CHUNKS) {
-            const keep = new Set(needed)
-            for (const key of cacheRef.current.keys()) {
-                if (cacheRef.current.size <= MAX_CACHED_CHUNKS) break
-                if (keep.has(key)) continue
-                cacheRef.current.delete(key)
-            }
-        }
-
-        rebuildVisible()
-        // 失敗が残っていなければ idle へ戻す（成功後も error のまま張り付かせない）。
-        setStatus(failedRef.current.size > 0 ? "error" : "idle")
     }, [
         fetchRows,
         sort,
@@ -270,7 +289,8 @@ export const useChunks = (params: Params) => {
         frozenRows,
         respTotal,
         totalRows,
-        onError,
+        onErrorRef,
+        updateStatus,
         rebuildVisible,
         toVisibleRows,
         setTotalFromResponse,
@@ -295,7 +315,6 @@ export const useChunks = (params: Params) => {
     /** 失敗したチャンクだけを取り直す（キャッシュ済みの行は保持する）。 */
     const retryFailed = useCallback(() => {
         failedRef.current.clear()
-        setStatus("idle")
         void loadChunks()
     }, [loadChunks])
 
@@ -303,10 +322,11 @@ export const useChunks = (params: Params) => {
      * [start, end) の行をバルク取得して返す（大量コピー/エクスポート用）。
      * キャッシュ済みの行はそのまま使い、欠けている範囲だけを BULK_CHUNK 単位で取得する。
      * 取得結果はビューポートキャッシュには入れない（LRU を汚さない）。
-     * 失敗時は例外を投げる（呼び出し側でハンドリング）。
+     * 失敗時は例外を投げる（呼び出し側でハンドリング）。待つ間に条件が変わって中断されたら
+     * null を返す（足りない行を「空」と取り違えないため）。
      */
     const fetchRange = useCallback(
-        async (start: number, end: number): Promise<Map<number, VisibleRow>> => {
+        async (start: number, end: number): Promise<Map<number, VisibleRow> | null> => {
             const out = new Map<number, VisibleRow>()
             const effectiveTotal = respTotalRef.current ?? totalRows
             let r = Math.max(0, start)
@@ -329,12 +349,15 @@ export const useChunks = (params: Params) => {
                         { offset: r, limit, sort, filters, search },
                         controller.signal,
                     )
-                    if (controller.signal.aborted) break
+                    if (controller.signal.aborted) return null
                     const chunk = toVisibleRows(result.data, result.ids, result.ordinals, r)
                     chunk.forEach((row, i) => out.set(r + i, row))
                     // 空レスポンス（末尾到達など）で無限ループしない。
                     r += Math.max(1, chunk.length)
                     if (chunk.length === 0) break
+                } catch (error) {
+                    if (controller.signal.aborted) return null
+                    throw error
                 } finally {
                     controllersRef.current.delete(controller)
                 }
@@ -353,5 +376,5 @@ export const useChunks = (params: Params) => {
         }
     }, [])
 
-    return { rows, total, status, invalidate, retryFailed, fetchRange }
+    return { rows, total, status, loaded, invalidate, retryFailed, fetchRange }
 }

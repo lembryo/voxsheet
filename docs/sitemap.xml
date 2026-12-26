@@ -15,7 +15,7 @@
         <xhtml:link rel="alternate" hreflang="en" href="https://lembryo.github.io/voxsheet/en/"/>
         <xhtml:link rel="alternate" hreflang="ja" href="https://lembryo.github.io/voxsheet/ja/"/>
         <xhtml:link rel="alternate" hreflang="x-default" href="https://lembryo.github.io/voxsheet/"/>
-        <lastmod>2026-07-04</lastmod>
+        <lastmod>2026-12-26</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.9</priority>
     </url>
@@ -24,13 +24,13 @@
         <xhtml:link rel="alternate" hreflang="en" href="https://lembryo.github.io/voxsheet/en/"/>
         <xhtml:link rel="alternate" hreflang="ja" href="https://lembryo.github.io/voxsheet/ja/"/>
         <xhtml:link rel="alternate" hreflang="x-default" href="https://lembryo.github.io/voxsheet/"/>
-        <lastmod>2026-07-04</lastmod>
+        <lastmod>2026-12-26</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.9</priority>
     </url>
     <url>
         <loc>https://lembryo.github.io/voxsheet/demo/</loc>
-        <lastmod>2026-07-04</lastmod>
+        <lastmod>2026-12-26</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.7</priority>
     </url>

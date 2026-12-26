@@ -20,6 +20,9 @@ export const DEFAULT_LABELS: VoxLabels = {
     contextSortAscending: "Sort ascending",
     contextSortDescending: "Sort descending",
     contextFilter: "Filter…",
+    filterButton: "Filter",
+    sortButton: "Sort",
+    addColumn: "Add column",
     contextUndo: "Undo",
     contextRedo: "Redo",
     sortOptions: "Sort options",
@@ -31,6 +34,9 @@ export const DEFAULT_LABELS: VoxLabels = {
     preparingCopy: "Preparing data…",
     selectionTooLarge: "The selection is too large for this operation",
     pasteClipped: "Some cells did not fit in the sheet and were not pasted",
+    invalidValue: "Invalid value",
+    copyFailed: "Could not copy to the clipboard",
+    changedWhileWaiting: "The rows changed while waiting, so nothing was done",
 }
 
 export const resolveLabels = (overrides?: Partial<VoxLabels>): VoxLabels =>

@@ -26,6 +26,7 @@ const hasDom = (): boolean => typeof document !== "undefined"
 // VoxSheet が明示テーマ（light/dark）を設定した場合はここに記録し、生成する要素へ
 // data-vox-theme を付与して CSS で追従させる（null = system。メディアクエリに委ねる）。
 
+let dialogSeq = 0
 let platformTheme: "light" | "dark" | null = null
 
 /** VoxSheet の theme prop を内蔵トースト/モーダルへ伝える（内部 API）。 */
@@ -44,21 +45,49 @@ const applyPlatformTheme = (el: HTMLElement): void => {
 // --- 既定クリップボード（navigator.clipboard） ---
 
 const defaultReadText = async (): Promise<string> => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
         return navigator.clipboard.readText()
     }
-    return ""
+    throw new Error("Clipboard is not available")
+}
+
+/**
+ * navigator.clipboard が無い環境（https でない社内サイトなど）向けの書き込み。
+ * 書けたら true。
+ */
+const copyWithCommand = (text: string): boolean => {
+    if (!hasDom() || typeof document.execCommand !== "function") return false
+    const focused = document.activeElement
+    const area = document.createElement("textarea")
+    area.value = text
+    area.style.cssText = "position:fixed;top:0;left:0;opacity:0"
+    document.body.appendChild(area)
+    area.focus({ preventScroll: true })
+    area.select()
+    try {
+        return document.execCommand("copy")
+    } catch {
+        return false
+    } finally {
+        area.remove()
+        if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
+    }
 }
 
 const defaultWriteText = async (text: string): Promise<void> => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
         await navigator.clipboard.writeText(text)
+        return
     }
+    // 黙って成功扱いにすると、切り取りで値だけが消えてしまう。
+    if (!copyWithCommand(text)) throw new Error("Clipboard is not available")
 }
 
 // --- 既定トースト（vox- スタイルの最小内蔵 DOM 実装） ---
 
 let toastSeq = 0
+/** トースト id ごとの「自動で消す」タイマー。同じ id を更新したら掛け直す。 */
+const toastTimers = new Map<string, number>()
 
 const ensureToastContainer = (): HTMLElement | null => {
     if (!hasDom()) return null
@@ -66,6 +95,9 @@ const ensureToastContainer = (): HTMLElement | null => {
     if (!el) {
         el = document.createElement("div")
         el.className = "vox-toast-container"
+        // 読み上げソフトに、増えたお知らせを伝える。
+        el.setAttribute("role", "status")
+        el.setAttribute("aria-live", "polite")
         document.body.appendChild(el)
     }
     applyPlatformTheme(el)
@@ -85,14 +117,21 @@ const defaultNotify = (
     if (!toast) {
         toast = document.createElement("div")
         toast.id = id
+        toast.addEventListener("click", () => document.getElementById(id)?.remove())
         container.appendChild(toast)
     }
     toast.className = `vox-toast vox-toast--${kind}`
     toast.textContent = message
 
     const duration = opts?.durationMs ?? (kind === "loading" ? 0 : 3000)
+    window.clearTimeout(toastTimers.get(id))
+    toastTimers.delete(id)
     if (duration > 0) {
-        window.setTimeout(() => toast?.remove(), duration)
+        const timer = window.setTimeout(() => {
+            toastTimers.delete(id)
+            toast?.remove()
+        }, duration)
+        toastTimers.set(id, timer)
     }
     return id
 }
@@ -102,6 +141,8 @@ const defaultNotify = (
 const defaultConfirm = (opts: ConfirmOptions): Promise<boolean> => {
     if (!hasDom()) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
+        const previousFocus = document.activeElement
+        const dialogId = `vox-dialog-${++dialogSeq}`
         const backdrop = document.createElement("div")
         backdrop.className = "vox-modal-backdrop"
         applyPlatformTheme(backdrop)
@@ -114,12 +155,18 @@ const defaultConfirm = (opts: ConfirmOptions): Promise<boolean> => {
         const close = (result: boolean) => {
             document.removeEventListener("keydown", onKeyDown)
             backdrop.remove()
+            if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true })
             resolve(result)
         }
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key === "Escape") {
                 e.preventDefault()
                 close(false)
+            } else if (e.key === "Tab") {
+                // 開いている間は、背後へフォーカスが抜けないように 2 つのボタンの間で回す。
+                e.preventDefault()
+                if (document.activeElement === ok) cancel.focus()
+                else ok.focus()
             }
         }
         document.addEventListener("keydown", onKeyDown)
@@ -128,11 +175,15 @@ const defaultConfirm = (opts: ConfirmOptions): Promise<boolean> => {
             const title = document.createElement("div")
             title.className = "vox-modal-title"
             title.textContent = opts.title
+            title.id = `${dialogId}-title`
+            modal.setAttribute("aria-labelledby", title.id)
             modal.appendChild(title)
         }
         const body = document.createElement("div")
         body.className = "vox-modal-body"
         body.textContent = opts.message
+        body.id = `${dialogId}-body`
+        modal.setAttribute("aria-describedby", body.id)
         modal.appendChild(body)
 
         const footer = document.createElement("div")

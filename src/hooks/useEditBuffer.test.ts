@@ -178,3 +178,57 @@ describe("useEditBuffer", () => {
         expect(onDirtyChange).not.toHaveBeenCalled()
     })
 })
+
+describe("cells whose row is not loaded", () => {
+    const edit = (newValue: CellValue) => [{ row: 5, col: 0, oldValue: null, newValue }]
+    const unknown = () => false
+
+    it("goes back one step at a time", () => {
+        const { hook, onCellChange } = setup()
+        act(() => hook.result.current.applyEdits(edit("A"), base, unknown))
+        act(() => hook.result.current.applyEdits(edit("B"), base, unknown))
+        act(() => void hook.result.current.undo())
+        expect(hook.result.current.getEditedValue(5, 0)).toBe("A")
+        const calls = onCellChange.mock.calls.length
+        act(() => void hook.result.current.undo())
+        expect(hook.result.current.getLocalEdits()).toEqual([])
+        // 元の値が分からないので、null を書かせる通知は出さない。
+        expect(onCellChange.mock.calls.length).toBe(calls)
+        act(() => void hook.result.current.redo())
+        act(() => void hook.result.current.redo())
+        expect(hook.result.current.getEditedValue(5, 0)).toBe("B")
+    })
+
+    it("does not turn the server's value into null when the row arrives in between", () => {
+        const { hook, onCellChange } = setup()
+        act(() => hook.result.current.applyEdits(edit("p"), base, unknown))
+        act(() => hook.result.current.applyEdits(edit("q"), base))
+        act(() => void hook.result.current.undo())
+        act(() => void hook.result.current.undo())
+        expect(hook.result.current.getLocalEdits()).toEqual([])
+        expect(onCellChange).toHaveBeenLastCalledWith(
+            expect.objectContaining({ newValue: "base 5 0" }),
+        )
+    })
+
+    it("keeps the known original after the row leaves the cache", () => {
+        const { hook } = setup()
+        act(() => hook.result.current.applyEdits(edit("x"), base))
+        act(() => hook.result.current.applyEdits(edit("y"), base, unknown))
+        expect(hook.result.current.getLocalEdits()).toEqual([
+            { row: 5, col: 0, oldValue: "base 5 0", newValue: "y" },
+        ])
+        act(() => void hook.result.current.undo())
+        expect(hook.result.current.getEditedValue(5, 0)).toBe("x")
+        act(() => void hook.result.current.undo())
+        expect(hook.result.current.isDirty(5, 0)).toBe(false)
+    })
+
+    it("restores an empty original value (null) as such", () => {
+        const { hook, onCellChange } = setup()
+        act(() => hook.result.current.applyEdits(edit("x"), () => null))
+        act(() => void hook.result.current.undo())
+        expect(hook.result.current.isDirty(5, 0)).toBe(false)
+        expect(onCellChange).toHaveBeenLastCalledWith(expect.objectContaining({ newValue: null }))
+    })
+})
