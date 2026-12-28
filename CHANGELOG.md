@@ -1,5 +1,37 @@
 # @lembryo/voxsheet
 
+## 1.5.0
+
+### Minor Changes
+
+Everything here is opt-in. Without the new props the grid works as in 1.4.0.
+
+- **Cut that waits for the paste.** With `onCut(range)`, Ctrl+X and "Cut" only report the range: the grid neither copies
+  nor clears. Mark the range with `cutRange` (a dashed outline). Esc calls `onCutCancel()`.
+- **Move several columns or rows at once.** `onColumnsMove(from, count, gap)` and `onRowsMove(from, count, gap)` fire when
+  selected columns or row numbers are dragged. `onColumnsMove` takes priority over `onColumnReorder`.
+- **Move a range by its border.** `onRangeMove(from, to, copy)` fires when the selection outline is dragged; `copy` is
+  `true` when Ctrl is held on release.
+- **Your own context menu items.** `contextMenuItems(ctx, defaults)` adds, removes, replaces or disables items of every
+  right-click menu, including the top-left corner. Built-in items have fixed keys, and items can show a `shortcut`.
+- **Whole rows and columns can be told apart from cells.** `Selection` has an optional `kind`: `"cells"`, `"rows"`,
+  `"columns"` or `"all"`.
+- **More handle methods.** `isEditing()`, `commitEdit()` and `startHeaderEdit(col)`.
+- **More types and labels.** `SelectionKind`, `MenuContext`, `MenuAction` and `MenuItem` are exported. New label:
+  `cutMultipleRanges`.
+
+### Behavior changes to be aware of
+
+- `getSelection()` and `onSelectionChange` now include `kind` when whole rows, whole columns or everything is selected.
+  Code that compares selections by strict equality needs to allow for it.
+- Several selected columns stay selected when they are moved together. They used to be deselected.
+
+### Fixes
+
+- `setSelection()` and `focusCell()` called together with a change of `columns` are no longer overwritten by the
+  selection following its columns.
+- Right-clicking a column header of an empty sheet no longer selects a row that does not exist.
+
 ## 1.4.0
 
 ### Minor Changes

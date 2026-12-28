@@ -273,6 +273,27 @@
     display: flex;
 }
 
+/* 行を動かすときの、落とす先の線（行の境目に、行の幅いっぱいに出す）。 */
+.vox-row--drop::before,
+.vox-row--drop-after::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    height: 2px;
+    background: var(--vox-color-accent);
+    pointer-events: none;
+}
+
+.vox-row--drop::before {
+    top: 0;
+}
+
+.vox-row--drop-after::before {
+    bottom: 0;
+}
+
 .vox-row-header {
     position: sticky;
     left: 0;
@@ -390,6 +411,42 @@
     pointer-events: none;
     box-sizing: border-box;
     border: 2px solid var(--vox-color-selection-border);
+}
+
+/* 切り取り中の範囲（cutRange）。破線の隙間を地色で埋め、同じ場所の選択枠と見分けられるようにする。 */
+.vox-cut-outline {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    border: 2px dashed var(--vox-color-active-border);
+    background: linear-gradient(var(--vox-color-bg), var(--vox-color-bg)) top / 100% 2px,
+    linear-gradient(var(--vox-color-bg), var(--vox-color-bg)) bottom / 100% 2px,
+    linear-gradient(var(--vox-color-bg), var(--vox-color-bg)) left / 2px 100%,
+    linear-gradient(var(--vox-color-bg), var(--vox-color-bg)) right / 2px 100%;
+    background-repeat: no-repeat;
+    background-origin: border-box;
+}
+
+/* 選択枠をつかんで動かすときの移動先。 */
+.vox-move-outline {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    border: 2px solid var(--vox-color-accent);
+    background: var(--vox-color-selection-bg);
+}
+
+/* 選択枠をつかむための、見えない縁（onRangeMove を渡したときだけ置く）。 */
+.vox-grab-edge {
+    position: absolute;
+    z-index: 1;
+    pointer-events: auto;
+    cursor: move;
+}
+
+.vox-sheet--moving,
+.vox-sheet--moving * {
+    cursor: move;
 }
 
 .vox-cell--search-hit {
@@ -548,7 +605,9 @@
 }
 
 .vox-context-item {
-    display: block;
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
     width: 100%;
     padding: 6px 10px;
     border: none;
@@ -570,6 +629,10 @@
     color: var(--vox-color-muted);
     cursor: default;
     opacity: 0.6;
+}
+
+.vox-context-shortcut {
+    color: var(--vox-color-muted);
 }
 
 .vox-context-separator {

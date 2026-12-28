@@ -191,10 +191,12 @@ type Column = {
 | `theme`                         | `"light" \| "dark" \| "system"`          | `system` (default) follows the OS                               |
 | `searchHighlights`              | `CellAddress[]`                          | cells to highlight                                              |
 | `currentSearchHit`              | `CellAddress \| null`                    | the current search hit; scrolled into view when it changes      |
+| `cutRange`                      | `Selection \| null`                      | dashed outline around a pending cut (see `onCut`)               |
 | `defaultColumnWidth`            | `number`                                 | default 120 px                                                  |
 | `renderLoading` / `renderEmpty` | `() => ReactNode`                        | replace the loading / empty display                             |
 | `className` / `style`           | —                                        | passed to the root element                                      |
 | `labels` / `icons` / `platform` | partial overrides                        | wording, icons, clipboard / notify / confirm / save             |
+| `contextMenuItems`              | `(ctx, defaults) => MenuItem[]`          | change the right-click menus (see below)                        |
 
 ### Callbacks
 
@@ -209,6 +211,7 @@ Columns:
 | `onColumnResize(col, width)`           | a column is resized (repeatedly while dragging)  |
 | `onColumnRename(col, name)`            | a header is renamed by double-click              |
 | `onColumnReorder(from, to)`            | a header is dragged                              |
+| `onColumnsMove(from, count, gap)`      | the same, but selected columns move together     |
 | `onAddColumn(atCol)`                   | the + button is pressed; `atCol` is the end      |
 | `onInsertColumn(atCol, pos)`           | "Insert column" is chosen; `"left"` or `"right"` |
 | `onDeleteColumns(cols)`                | "Delete columns" is chosen                       |
@@ -216,14 +219,18 @@ Columns:
 
 Rows and cells:
 
-| callback                    | called when                                                   |
-| --------------------------- | ------------------------------------------------------------- |
-| `onCellChange(edit)`        | a cell changes, including undo / redo                         |
-| `onDirtyChange(hasChanges)` | uncommitted edits appear or are gone                          |
-| `onAppendRow(atRow, count)` | more rows are needed (Enter on the last row, or a long paste) |
-| `onInsertRow(atRow, pos)`   | "Insert row" is chosen; `"above"` or `"below"`                |
-| `onDeleteRows(rows)`        | "Delete rows" is chosen                                       |
-| `onAutoFill(info)`          | the fill handle is dragged or double-clicked                  |
+| callback                       | called when                                                   |
+| ------------------------------ | ------------------------------------------------------------- |
+| `onCellChange(edit)`           | a cell changes, including undo / redo                         |
+| `onDirtyChange(hasChanges)`    | uncommitted edits appear or are gone                          |
+| `onAppendRow(atRow, count)`    | more rows are needed (Enter on the last row, or a long paste) |
+| `onInsertRow(atRow, pos)`      | "Insert row" is chosen; `"above"` or `"below"`                |
+| `onDeleteRows(rows)`           | "Delete rows" is chosen                                       |
+| `onRowsMove(from, count, gap)` | selected row numbers are dragged                              |
+| `onRangeMove(from, to, copy)`  | the selection outline is dragged                              |
+| `onCut(range)`                 | a cut is requested; the grid then leaves the work to you      |
+| `onCutCancel()`                | Esc is pressed while `cutRange` is set                        |
+| `onAutoFill(info)`             | the fill handle is dragged or double-clicked                  |
 
 Everything else:
 
@@ -241,7 +248,8 @@ Good to know:
 - **You own the columns and rows.** The grid only asks. After a change, return each row's cells in the new column order.
 - **`oldValue`** in `onCellChange` is the value before the cell was first edited.
 - **`readOnly`** hides everything that changes data: the fill handle, paste, cut, undo / redo, and inserting or deleting
-  rows and columns. Sorting, filtering, renaming, moving and adding columns stay available.
+  rows and columns. Sorting, filtering, renaming, adding columns and `onColumnReorder` stay available. `onColumnsMove`,
+  `onRowsMove`, `onRangeMove` and `onCut` do not.
 - **`onError` phases**: `"fetch"`, `"clipboard"` (copy, paste, CSV export) and `"commit"` (`onAppendRow` failed). Saving
   is your code, so save failures are not reported.
 - **Failed fetches** are not repeated while their rows stay on screen. The grid shows a retry button.
@@ -261,6 +269,61 @@ end on the server.
 `fillSeries(source, count, type, { copy })` applies the same rule in your own code. Pass the source reversed when filling
 up or left.
 
+### Moving columns, rows and ranges
+
+The grid shows where the drop will land and reports it. You move the data. Esc cancels a drag.
+
+```tsx
+const move = <T,>(items: T[], from: number, count: number, gap: number): T[] => {
+    const next = [...items]
+    const moved = next.splice(from, count)
+    next.splice(gap > from ? gap - count : gap, 0, ...moved)
+    return next
+}
+
+<VoxSheet onColumnsMove={(from, count, gap) => setColumns((c) => move(c, from, count, gap))} ... />
+```
+
+- `gap` counts positions **before** the move: `0` is the start, `columns.length` (or the row count) the end.
+- Dragging the name of a selected column moves all of them. A column that is not selected moves alone.
+- Dragging row numbers still selects rows. Only rows that are already selected move.
+- `onRangeMove` gives the range and the cell its top-left lands on. It needs a single range.
+
+### Cut that waits for the paste
+
+By default a cut clears the cells as soon as the copy succeeded. To clear them on paste, as Excel does, pass `onCut`:
+
+1. In `onCut(range)`, copy the values and put `range` in `cutRange`.
+2. On paste, write the values, clear the source and set `cutRange` to `null`. Take over Ctrl+V with `onCellKeyDown` and
+   `preventDefault()`, and the menu item with `contextMenuItems`.
+3. In `onCutCancel`, set `cutRange` to `null`.
+
+`onCut` is not called when several ranges are selected; the user is told instead.
+
+### Context menu
+
+`contextMenuItems` receives the built-in items and returns what to show. An empty array shows no menu.
+
+```tsx
+<VoxSheet
+    contextMenuItems={(ctx, defaults) => [
+        ...defaults.filter((item) => item === "separator" || item.key !== "exportCsv"),
+        "separator",
+        { key: "history", label: "Show history", onSelect: () => showHistory(ctx.row) },
+    ]}
+    ...
+/>
+```
+
+- `ctx` has the `target` (`"cell"`, `"rowHeader"`, `"columnHeader"` or `"corner"`), `row`, `col` and `selections`.
+- Keys of the built-in items:
+    - cells and row numbers: `cut` `copy` `paste` `exportCsv` `insertRowAbove` `insertRowBelow` `deleteRows` `undo` `redo`
+    - column headers: `sortAsc` `sortDesc` `sortClear` `filter` `insertColumnLeft` `insertColumnRight` `deleteColumns`
+      `hideColumns`
+- `shortcut` is only shown. Handle the key in `onCellKeyDown`.
+- The function runs on every render while the menu is open. Do slow work, such as listing the selected rows, in
+  `onSelect`.
+
 ### Imperative handle (`ref`)
 
 ```ts
@@ -274,6 +337,9 @@ type VoxSheetHandle = {
     getCellValue(row, col): CellValue | undefined // raw value with local edits; undefined if not loaded
     getRowId(row): string | number | undefined // id from fetchRows; undefined if not loaded
     startEdit(row, col): void // no-op on non-editable cells
+    startHeaderEdit(col): void // no-op without onColumnRename
+    isEditing(): boolean // a cell or header is being edited, or an IME is composing
+    commitEdit(): boolean // false if the value was rejected; true if nothing was being edited
     getLocalEdits(): CellEdit[] // uncommitted edits
     clearLocalEdits(): void // after a successful save (also clears undo history)
     undo(): void
@@ -281,6 +347,9 @@ type VoxSheetHandle = {
     invalidate(): void // drop the cache and refetch (keeps uncommitted edits)
 }
 ```
+
+A selection of whole rows, whole columns or everything carries `kind: "rows"`, `"columns"` or `"all"`. Without `kind` it
+is a range of cells. When you change `columns`, you can call `setSelection` in the same event with the new positions.
 
 For a name box or formula bar, read `getActiveCell()` and `getCellValue()` in both `onActiveCellChange` and
 `onSelectionStats` (the latter also fires when rows arrive or are edited). `columnLetters(col)` turns a column index into
@@ -356,6 +425,7 @@ On a Mac, Cmd works as well as Ctrl.
 - Typing on a select, boolean or date cell opens the editor with the current value.
 - Tab at the end of a row leaves the grid. After tabbing in, press an arrow key to start.
 - Click a row number, a column header or the corner to select whole rows, columns or everything.
+- Drag selected column names, selected row numbers or the selection outline to move them (needs the callbacks).
 - Click the sort button to sort by one column (asc → desc → none). **Shift+click** adds a column to the sort. The `▾`
   menu works the same way.
 
@@ -366,7 +436,7 @@ On a Mac, Cmd works as well as Ctrl.
 - Copy writes **raw values**, so pasting back never turns a formatted number into text.
 - Rows that are not loaded yet are fetched first.
 - Several ranges are copied together only when they share the same rows or columns. Otherwise only the last one is copied.
-- Cut clears the cells only after the copy succeeded.
+- Cut clears the cells only after the copy succeeded. With `onCut`, clearing is up to you.
 
 **Paste**
 
@@ -441,7 +511,7 @@ classes (`vox-toast`, `vox-modal`) instead.
 - **Very tall sheets** go past the browser's height limit. The last row stays reachable, but a small drag of the
   scrollbar moves further.
 - **Touch** can scroll, but selecting and filling need a mouse.
-- **Not available yet**: right-to-left layout, custom cell renderers, custom editors, a configurable context menu.
+- **Not available yet**: right-to-left layout, custom cell renderers, custom editors.
 - `labels` does not cover the `true` / `false` choices of boolean editors.
 
 The default wording and icons are exported as `DEFAULT_LABELS` and `DEFAULT_ICONS`.

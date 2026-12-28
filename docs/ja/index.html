@@ -57,7 +57,7 @@
             "description": "仮想スクロールで数百万行を滑らかに描画する React 製スプレッドシート／データグリッドコンポーネント。Excel 風の選択・編集・オートフィル・コピー＆ペースト・列リサイズ、サーバ駆動のソート／フィルタ／検索に対応。",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Web",
-            "softwareVersion": "1.4.0",
+            "softwareVersion": "1.5.0",
             "programmingLanguage": "TypeScript",
             "url": "https://lembryo.github.io/voxsheet/",
             "downloadUrl": "https://www.npmjs.com/package/@lembryo/voxsheet",
@@ -86,7 +86,7 @@
     <a class="brand" href="./">
         <span class="logo">V</span>
         <span>voxsheet</span>
-        <span class="ver">v1.4.0</span>
+        <span class="ver">v1.5.0</span>
     </a>
     <span class="spacer"></span>
     <div class="lang-switch">
@@ -156,7 +156,10 @@
                     <li><a href="#frozen-rows">行の固定</a></li>
                     <li><a href="#frozen-columns">列の固定</a></li>
                     <li><a href="#reorder">列の並べ替え</a></li>
+                    <li><a href="#move">行・範囲の移動</a></li>
+                    <li><a href="#deferred-cut">貼り付けまで元を残す切り取り</a></li>
                     <li><a href="#column-menu">列見出しのメニュー</a></li>
+                    <li><a href="#custom-menu">メニュー項目の変更</a></li>
                     <li><a href="#zoom">拡大・縮小</a></li>
                     <li><a href="#name-box">名前ボックスと数式バー</a></li>
                 </ul>
@@ -815,6 +818,11 @@ export function App() {
                             <td class="ptype">CellAddress | null</td>
                             <td>現在ヒット。変化したとき、表示範囲外なら縦横にスクロールする。</td>
                         </tr>
+                        <tr>
+                            <td><span class="pname">cutRange</span><span class="opt">任意</span></td>
+                            <td class="ptype">Selection | null</td>
+                            <td>切り取り中の範囲（controlled）。点線の枠で囲みます。<a href="#deferred-cut">貼り付けまで元を残す切り取り</a>を参照。1.5.0 で対応。</td>
+                        </tr>
                         </tbody>
                     </table>
                 </div>
@@ -846,6 +854,11 @@ export function App() {
                             <td><span class="pname">labels</span><span class="opt">任意</span></td>
                             <td class="ptype">Partial&lt;VoxLabels&gt;</td>
                             <td>内蔵 UI 文言の上書き（i18n）。</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">contextMenuItems</span><span class="opt">任意</span></td>
+                            <td class="ptype">(ctx: MenuContext, defaults: MenuItem[]) =&gt; MenuItem[]</td>
+                            <td>右クリックメニューの項目を変えます。<a href="#custom-menu">メニュー項目の変更</a>を参照。1.5.0 で対応。</td>
                         </tr>
                         <tr>
                             <td><span class="pname">icons</span><span class="opt">任意</span></td>
@@ -913,6 +926,38 @@ export function App() {
                                 で取消）。未指定でドラッグ無効。列順はホストが
                                 <code>columns</code> で反映（controlled）。
                             </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onColumnsMove</span></td>
+                            <td class="ptype">(from: number, count: number, gap: number) =&gt; void</td>
+                            <td>同じく列の移動。選択中の続いた列はまとめて動きます。<code>onColumnReorder</code>
+                                より優先。<code>readOnly</code> では無効。<a href="#reorder">列の並べ替え</a>を参照。1.5.0 で対応。
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onRowsMove</span></td>
+                            <td class="ptype">(from: number, count: number, gap: number) =&gt; void</td>
+                            <td>選択中の行番号をドラッグして行を移動。<code>readOnly</code> では無効。<a href="#move">行・範囲の移動</a>を参照。1.5.0 で対応。
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onRangeMove</span></td>
+                            <td class="ptype">(from: Selection, to: CellAddress, copy: boolean) =&gt; void</td>
+                            <td>選択枠をドラッグして範囲を移動。<code>to</code> は左上が来るセル、<code>copy</code> は離すときに
+                                <kbd>Ctrl</kbd> を押していたか。<code>readOnly</code> では無効。1.5.0 で対応。
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onCut</span></td>
+                            <td class="ptype">(range: Selection) =&gt; void</td>
+                            <td>切り取りの要求（<kbd>Ctrl</kbd>+<kbd>X</kbd> とメニュー）。渡すと、グリッドはコピーも消去もしません。<a
+                                    href="#deferred-cut">貼り付けまで元を残す切り取り</a>を参照。1.5.0 で対応。
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onCutCancel</span></td>
+                            <td class="ptype">() =&gt; void</td>
+                            <td><code>cutRange</code> があるときの <kbd>Esc</kbd>。編集中とメニュー表示中は呼ばれません。1.5.0 で対応。</td>
                         </tr>
                         <tr>
                             <td><span class="pname">onAddColumn</span></td>
@@ -1172,8 +1217,11 @@ async function save() {
                 <p><strong>アクティブセル</strong>は、入力やキー操作の対象になる 1 つのセルです。選択とは別に扱い、<kbd>Shift</kbd>
                     で範囲を広げても動くのは範囲の終点だけで、アクティブセルは選び始めた位置に残ります。<code>onActiveCellChange</code>
                     か <code>getActiveCell()</code> で分かります。絞り込みで無くなった行や、隠した列・削除した列は選択から外れます。</p>
+                <p>行番号や列ヘッダなどで行全体・列全体を選ぶと、選択に <code>kind: "rows"</code> / <code>"columns"</code>
+                    が付きます。全選択は <code>"all"</code> です。無ければセルの範囲です（1.5.0 で対応）。</p>
                 <pre data-lang="ts"><code>type CellAddress = { row: number; col: number }
-type Selection = { start: CellAddress; end: CellAddress }
+type SelectionKind = "cells" | "rows" | "columns" | "all"
+type Selection = { start: CellAddress; end: CellAddress; kind?: SelectionKind }
 type SelectionStats = {
     count: number
     numericCount: number
@@ -1407,6 +1455,47 @@ type SelectionStats = {
         return next
     })
 }}</code></pre>
+                <p><code>onColumnsMove</code>（1.5.0）を渡すと、選択中の続いた列をまとめて動かせます。選択していない列は、その 1
+                    列だけが動きます。<code>gap</code> は落とす場所で、<strong>動かす前</strong>の数え方です（<code>0</code> が左端、<code>columns.length</code>
+                    が右端）。<code>readOnly</code> では <code>onColumnReorder</code> のほうが使われます。</p>
+                <pre data-lang="tsx"><code>onColumnsMove={(from, count, gap) =&gt; {
+    setColumns((cols) =&gt; {
+        const next = [...cols]
+        const moved = next.splice(from, count)
+        next.splice(gap &gt; from ? gap - count : gap, 0, ...moved)
+        return next
+    })
+}}</code></pre>
+            </section>
+
+            <section id="move">
+                <h2>行・範囲の移動</h2>
+                <p>1.5.0 で対応。グリッドは落とす場所を示して知らせるだけで、データを動かすのはホストです。どちらも <kbd>Esc</kbd>
+                    で取り消せます。同じ場所に落としたときは呼ばれません。</p>
+                <ul class="bullets">
+                    <li><strong>行</strong>: <code>onRowsMove(from, count, gap)</code>。選択済みの行番号をドラッグすると動きます。選択していない行番号のドラッグは、これまでどおり範囲選択です。引数の意味は
+                        <code>onColumnsMove</code> と同じです。
+                    </li>
+                    <li><strong>範囲</strong>: <code>onRangeMove(from, to, copy)</code>。選択枠の縁をドラッグします。範囲の左上が
+                        <code>to</code> に来ます。離すときに <kbd>Ctrl</kbd>（Mac は <kbd>Cmd</kbd>）を押していると
+                        <code>copy</code> が <code>true</code> です。選択が 1 つのときだけ使えます。
+                    </li>
+                </ul>
+            </section>
+
+            <section id="deferred-cut">
+                <h2>貼り付けまで元を残す切り取り</h2>
+                <p>既定の切り取りは、コピーに成功するとすぐにセルを消します。Excel
+                    のように貼り付けたときに消すには、<code>onCut</code> を渡します（1.5.0 で対応）。グリッドはコピーも消去もせず、範囲を知らせるだけになります。</p>
+                <ul class="bullets">
+                    <li><code>onCut(range)</code> で値をコピーし、<code>range</code> を <code>cutRange</code> に渡します。点線の枠が出ます。</li>
+                    <li>貼り付けのときに、値を書いて元を消し、<code>cutRange</code> を <code>null</code> にします。<kbd>Ctrl</kbd>+<kbd>V</kbd>
+                        は <code>onCellKeyDown</code> と <code>preventDefault()</code> で、メニューの項目は <code>contextMenuItems</code>
+                        で受け持ちます。
+                    </li>
+                    <li><code>onCutCancel()</code> で <code>cutRange</code> を <code>null</code> にします。</li>
+                </ul>
+                <p>範囲を 2 つ以上選んでいるときは <code>onCut</code> を呼ばず、<code>labels.cutMultipleRanges</code> で知らせます。</p>
             </section>
 
             <section id="column-menu">
@@ -1449,6 +1538,34 @@ type SelectionStats = {
                 <pre data-lang="tsx"><code>onHideColumns={(hidden) =&gt; {
     setColumns((cols) =&gt; cols.filter((_, i) =&gt; !hidden.includes(i)))
 }}</code></pre>
+            </section>
+
+            <section id="custom-menu">
+                <h2>メニュー項目の変更</h2>
+                <p><code>contextMenuItems</code>（1.5.0）は、内蔵の項目を受け取り、表示したい項目を返す関数です。足す・消す・並べ替える・<code>disabled</code>
+                    にする・<code>onSelect</code> を差し替える、のどれもできます。空の配列を返すとメニューは出ません。</p>
+                <pre data-lang="tsx"><code>contextMenuItems={(ctx, defaults) =&gt; [
+    ...defaults.filter((item) =&gt; item === "separator" || item.key !== "exportCsv"),
+    "separator",
+    { key: "history", label: "履歴を見る", onSelect: () =&gt; showHistory(ctx.row) },
+]}</code></pre>
+                <ul class="bullets">
+                    <li><code>ctx.target</code> は <code>"cell"</code> / <code>"rowHeader"</code> /
+                        <code>"columnHeader"</code> / <code>"corner"</code>（左上の角）です。
+                    </li>
+                    <li>セルと行番号の <code>key</code>: <code>cut</code> <code>copy</code> <code>paste</code>
+                        <code>exportCsv</code> <code>insertRowAbove</code> <code>insertRowBelow</code>
+                        <code>deleteRows</code> <code>undo</code> <code>redo</code>
+                    </li>
+                    <li>列見出しの <code>key</code>: <code>sortAsc</code> <code>sortDesc</code> <code>sortClear</code>
+                        <code>filter</code> <code>insertColumnLeft</code> <code>insertColumnRight</code>
+                        <code>deleteColumns</code> <code>hideColumns</code>
+                    </li>
+                    <li><code>shortcut</code> は表示だけです。キーの処理は <code>onCellKeyDown</code> で書きます。</li>
+                    <li><code>readOnly</code> でも呼ばれます。開いている間は描画のたびに呼ばれるので、重い処理は
+                        <code>onSelect</code> の中で行ってください。
+                    </li>
+                </ul>
             </section>
 
             <section id="zoom">
@@ -1520,7 +1637,9 @@ const refresh = () =&gt; {
                         </tr>
                         <tr>
                             <td><span class="pname">setSelection(sel)</span></td>
-                            <td>選択を設定。アクティブセルが最後の範囲の外に残る場合は、その範囲の起点へ移ります。</td>
+                            <td>選択を設定。アクティブセルが最後の範囲の外に残る場合は、その範囲の起点へ移ります。<code>columns</code>
+                                の変更と同時に呼ぶときは、変更後の位置で渡します。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">getActiveCell()</span></td>
@@ -1541,6 +1660,20 @@ const refresh = () =&gt; {
                         <tr>
                             <td><span class="pname">startEdit(row, col)</span></td>
                             <td>指定セルの編集を開始（編集できないセルや <code>readOnly</code> では何もしない）。</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">startHeaderEdit(col)</span></td>
+                            <td>列名の編集を開始（<code>onColumnRename</code> が無ければ何もしない）。1.5.0 で対応。</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">isEditing()</span></td>
+                            <td>セルか列名を編集しているか、IME の変換中なら <code>true</code>。1.5.0 で対応。</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">commitEdit()</span></td>
+                            <td>編集中の値を確定。値が却下されたときと、セルの上での変換中は <code>false</code>。編集していなければ
+                                <code>true</code>。1.5.0 で対応。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">getLocalEdits()</span></td>
@@ -1718,7 +1851,8 @@ type FilterOperator =
 type FilterSpec = { column: string; operator: FilterOperator; value?: CellValue }
 
 type CellAddress = { row: number; col: number }
-type Selection = { start: CellAddress; end: CellAddress }
+type SelectionKind = "cells" | "rows" | "columns" | "all"
+type Selection = { start: CellAddress; end: CellAddress; kind?: SelectionKind }
 type SelectionStats = {
     count: number; numericCount: number
     sum: number | null; average: number | null
@@ -1728,6 +1862,19 @@ type SelectionStats = {
 type CellEdit = { row: number; col: number; oldValue: CellValue; newValue: CellValue }
 type CellContext = { row: number; col: number; value: CellValue; column: Column }
 type EditAction = { edits: CellEdit[] }   // Undo の 1 単位
+
+// 右クリックメニュー
+type MenuContext = {
+    target: "cell" | "rowHeader" | "columnHeader" | "corner"
+    row: number | null; col: number | null
+    selections: Selection[]
+}
+type MenuAction = {
+    key: string; label: string
+    shortcut?: string; disabled?: boolean
+    onSelect: () =&gt; void
+}
+type MenuItem = "separator" | MenuAction
 
 // 内蔵 UI 文言
 type VoxLabels = {
@@ -1748,6 +1895,7 @@ type VoxLabels = {
     preparingCopy: string; selectionTooLarge: string
     pasteClipped: string; invalidValue: string
     copyFailed: string; changedWhileWaiting: string
+    cutMultipleRanges: string
 }
 
 // アイコン
@@ -1818,7 +1966,7 @@ columnLetters(26)  // "AA"</code></pre>
                             行はウィンドウ化しますが全列を描画します。列数の多い横長テーブルでは列数を穏当に保ってください。
                         </li>
                         <li>RTL レイアウト（<code>dir</code> prop）は対応予定です。</li>
-                        <li>セルの描画・エディタ・メニュー項目の差し替え — セルに出せるのは整形した文字だけです。</li>
+                        <li>セルの描画・エディタの差し替え — セルに出せるのは整形した文字だけです。</li>
                         <li>タッチ操作 — スクロールはできますが、選択とフィルはマウス前提です。</li>
                         <li>boolean エディタの選択肢は英語固定です（<a href="#i18n">国際化</a>を参照）。</li>
                     </ul>

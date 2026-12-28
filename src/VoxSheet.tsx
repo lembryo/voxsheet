@@ -14,6 +14,9 @@ import type {
     CellEdit,
     CellValue,
     FilterSpec,
+    MenuAction,
+    MenuContext,
+    MenuItem,
     Selection,
     SortSpec,
     VoxSheetHandle,
@@ -23,6 +26,7 @@ import type { VisibleRow } from "./hooks/useChunks"
 import { invalidationKeyOf, useChunks } from "./hooks/useChunks"
 import { useEditBuffer } from "./hooks/useEditBuffer"
 import { useIsomorphicLayoutEffect, useLatest } from "./hooks/useLatest"
+import { usePointerDrag } from "./hooks/usePointerDrag"
 import { measureMaxElementHeight, scrollScaleOf } from "./core/scroll"
 import {
     cellToClipboardText,
@@ -34,6 +38,13 @@ import {
 } from "./core/format"
 import type { Rect } from "./core/range"
 import { cellInRects, normalizeRect, normalizeRects, totalCellCount } from "./core/range"
+import {
+    followColumns,
+    isWholeColumns,
+    isWholeRows,
+    kindAfterExtend,
+    normalizeSelection,
+} from "./core/selection"
 import { buildCsv, buildTsv, parseTsv } from "./core/clipboard"
 import { fillSeries } from "./core/series"
 import { columnLetters, findDataEdge, nextCellInRect, todayIso } from "./core/navigate"
@@ -77,8 +88,9 @@ const EDGE_SCROLL_MAX_SPEED = 32
 /** 端のスクロールを始めるまでに、押した位置から端のほうへ動く必要がある距離(px)。 */
 const EDGE_SCROLL_THRESHOLD = 10
 
-/** 列見出しを「クリック」ではなく「ドラッグ」とみなす移動量(px)。 */
-const COLUMN_DRAG_THRESHOLD = 5
+/** 選択枠をつかめる縁の幅(px)と、オートフィルの四角のために右下を空けておく長さ(px)。 */
+const GRAB_SIZE = 4
+const GRAB_CORNER_GAP = 8
 /** 表示倍率の範囲・Ctrl+ホイール 1 段の幅・1 段とみなすホイール量(px)。 */
 const MIN_ZOOM = 0.5
 const MAX_ZOOM = 2
@@ -93,6 +105,19 @@ const NO_SORT: SortSpec[] = []
 const NO_FILTERS: FilterSpec[] = []
 
 type Cell = { row: number; col: number }
+
+/** 続いた列（行）。 */
+type Run = { from: number; count: number }
+/** 落とす先。at 番目の列（行）の、手前側か後ろ側（after）か。 */
+type DropSide = { at: number; after: boolean }
+
+/** 落とす先を「何番目の手前か」にする。 */
+const gapOf = ({ at, after }: DropSide): number => at + (after ? 1 : 0)
+/** そこへ落としても並びが変わらないか。 */
+const staysInPlace = ({ from, count }: Run, gap: number): boolean =>
+    gap >= from && gap <= from + count
+const hasModifier = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean =>
+    e.shiftKey || e.ctrlKey || e.metaKey
 
 const cellToInput = (value: CellValue): string => (value === null ? "" : String(value))
 
@@ -138,17 +163,24 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         search,
         searchHighlights,
         currentSearchHit,
+        cutRange,
         renderLoading,
         renderEmpty,
         labels: labelOverrides,
         icons: iconOverrides,
         platform: platformOverride,
+        contextMenuItems,
         onSortChange,
         onFilterButtonClick,
         onColumnResize,
         onColumnRename,
         onAddColumn,
         onColumnReorder,
+        onColumnsMove: onColumnsMoveProp,
+        onRowsMove: onRowsMoveProp,
+        onRangeMove: onRangeMoveProp,
+        onCut,
+        onCutCancel,
         onInsertColumn,
         onDeleteColumns,
         onHideColumns,
@@ -165,6 +197,11 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         onCellKeyDown,
         onError,
     } = props
+
+    // 中身を動かす操作なので、readOnly では渡されていないものとして扱う。
+    const onColumnsMove = readOnly ? undefined : onColumnsMoveProp
+    const onRowsMove = readOnly ? undefined : onRowsMoveProp
+    const onRangeMove = readOnly ? undefined : onRangeMoveProp
 
     const labels = useMemo(() => resolveLabels(labelOverrides), [labelOverrides])
     const icons = useMemo(() => resolveIcons(iconOverrides), [iconOverrides])
@@ -229,6 +266,15 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
     // 選択（列の増減の処理から参照するため、列幅より前に宣言する）
     const [selections, setSelections] = useState<Selection[]>([])
     const selectionsRef = useLatest(selections)
+    // ハンドルから選択を決めた回数と、そのうち前回までの描画に反映済みの回数。列の変更と同時に
+    // 決められた選択は、変更後の列の位置で渡されているので、列名での追従で上書きしない。
+    const pickCountRef = useRef(0)
+    const appliedPicksRef = useRef(0)
+    const [renderedPicks, setRenderedPicks] = useState(0)
+    const markPicked = useCallback(() => {
+        pickCountRef.current += 1
+        setRenderedPicks(pickCountRef.current)
+    }, [])
 
     // --- 列幅（列名キーで記憶し、リネーム後も引き継ぐ） ---
     // colWidths と記憶は倍率 1 のときの幅。画面上の幅は getColWidth で得る。
@@ -239,84 +285,35 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         const memory = widthMemoryRef.current
         const prev = prevNamesRef.current
         const names = columns.map((c) => c.name)
+        const picked = pickCountRef.current !== appliedPicksRef.current
         if (prev && prev.length !== columns.length) {
             // 列の挿入・削除・非表示: 選択といまのセルを列名で追従させ、無くなった列の分は外す。
-            const newIndex = new Map(names.map((n, i) => [n, i]))
-            const lastCol = prev.length - 1
-            const next = selectionsRef.current.flatMap((sel): Selection[] => {
-                const c1 = Math.min(sel.start.col, sel.end.col)
-                const c2 = Math.max(sel.start.col, sel.end.col)
-                if (columns.length === 0) return []
-                if (c1 === 0 && c2 === lastCol) {
-                    return [
-                        {
-                            start: { row: sel.start.row, col: 0 },
-                            end: { row: sel.end.row, col: columns.length - 1 },
-                        },
-                    ]
-                }
-                const cols = prev
-                    .slice(c1, c2 + 1)
-                    .map((name) => newIndex.get(name))
-                    .filter((c) => c !== undefined)
-                    .sort((a, b) => a - b)
-                // 間に列が入ったときは、連続する列ごとの範囲に分ける。
-                const runs: { from: number; to: number }[] = []
-                for (const c of cols) {
-                    const run = runs[runs.length - 1]
-                    if (run && c === run.to + 1) run.to = c
-                    else runs.push({ from: c, to: c })
-                }
-                return runs.map(({ from, to }) => ({
-                    start: { row: sel.start.row, col: from },
-                    end: { row: sel.end.row, col: to },
-                }))
-            })
-            setSelections(next)
-            setActiveCell((cell) => {
-                const name = cell ? prev[cell.col] : undefined
-                const c = name === undefined ? undefined : newIndex.get(name)
-                if (cell && c !== undefined) return { row: cell.row, col: c }
-                const last = next[next.length - 1]
-                return last ? { ...last.start } : null
-            })
+            if (!picked) {
+                const newIndex = new Map(names.map((n, i) => [n, i]))
+                const next = selectionsRef.current.flatMap((sel) => followColumns(sel, prev, names))
+                setSelections(next)
+                setActiveCell((cell) => {
+                    const name = cell ? prev[cell.col] : undefined
+                    const c = name === undefined ? undefined : newIndex.get(name)
+                    if (cell && c !== undefined) return { row: cell.row, col: c }
+                    const last = next[next.length - 1]
+                    return last ? { ...last.start } : null
+                })
+            }
         } else if (prev) {
             const isReorder =
                 prev.some((n, i) => n !== names[i]) &&
                 [...prev].sort().join("\u0000") === [...names].sort().join("\u0000")
             if (isReorder) {
-                // 列 D&D 並べ替え: 選択・アクティブセルは位置ベースなので、名前で追従させる。
-                // 追従できない矩形（複数列に跨る範囲は並べ替えで非連続になりうる）は
-                // 行全体選択のみ保持し、それ以外は破棄する。
-                const newIndex = new Map(names.map((n, i) => [n, i]))
-                const mapCol = (c: number): number | undefined => {
-                    const name = prev[c]
-                    return name === undefined ? undefined : newIndex.get(name)
+                // 列の並べ替え: 選択といまのセルは位置で覚えているので、列名で追従させる。
+                if (!picked) {
+                    const newIndex = new Map(names.map((n, i) => [n, i]))
+                    setSelections((sels) => sels.flatMap((sel) => followColumns(sel, prev, names)))
+                    setActiveCell((cell) => {
+                        const c = cell ? newIndex.get(prev[cell.col] ?? "") : undefined
+                        return cell && c !== undefined ? { row: cell.row, col: c } : null
+                    })
                 }
-                setSelections((sels) =>
-                    sels.flatMap((sel) => {
-                        const isFullRow =
-                            Math.min(sel.start.col, sel.end.col) === 0 &&
-                            Math.max(sel.start.col, sel.end.col) === columns.length - 1
-                        if (isFullRow) return [sel]
-                        if (sel.start.col === sel.end.col) {
-                            const c = mapCol(sel.start.col)
-                            if (c === undefined) return []
-                            return [
-                                {
-                                    start: { row: sel.start.row, col: c },
-                                    end: { row: sel.end.row, col: c },
-                                },
-                            ]
-                        }
-                        return []
-                    }),
-                )
-                setActiveCell((cell) => {
-                    if (!cell) return cell
-                    const c = mapCol(cell.col)
-                    return c === undefined ? null : { row: cell.row, col: c }
-                })
             } else {
                 // リネーム: 記憶した列幅を新しい名前へ引き継ぐ。
                 prev.forEach((oldName, i) => {
@@ -331,6 +328,10 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         prevNamesRef.current = names
         setColWidths(columns.map((c) => memory.get(c.name) ?? c.width ?? defaultColumnWidth))
     }, [columns, defaultColumnWidth, selectionsRef])
+    // 上の effect より後に置く（同じ描画に含まれる分を、上の effect が見分けられるように）。
+    useEffect(() => {
+        appliedPicksRef.current = renderedPicks
+    }, [renderedPicks])
 
     const getColWidth = useCallback(
         (i: number): number => {
@@ -582,6 +583,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                     ? []
                     : [
                           {
+                              ...sel,
                               start: { ...sel.start, row: Math.min(sel.start.row, total - 1) },
                               end: { ...sel.end, row: Math.min(sel.end.row, total - 1) },
                           },
@@ -667,14 +669,17 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
     const resizeStartXRef = useRef(0)
     const resizeStartWRef = useRef(0)
 
-    // --- 列ドラッグ並べ替え ---
-    const [dragCol, setDragCol] = useState<number | null>(null)
-    const [dropCol, setDropCol] = useState<number | null>(null)
-    // 列見出しを押した位置。ここから一定以上動いたら並べ替えのドラッグとみなす。
-    const [colPress, setColPress] = useState<{ col: number; x: number; id: number } | null>(null)
+    // --- 列・行・範囲のドラッグ移動 ---
+    // 落とす先は「どの列（行）の、どちら側か」で持つ。
+    const [draggedCols, setDraggedCols] = useState<Run | null>(null)
+    const [colDrop, setColDrop] = useState<DropSide | null>(null)
+    const [rowDrop, setRowDrop] = useState<DropSide | null>(null)
+    const [moveTarget, setMoveTarget] = useState<Rect | null>(null)
 
     // --- コンテキストメニュー ---
-    const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
+    const [ctxMenu, setCtxMenu] = useState<
+        ({ x: number; y: number } & Omit<MenuContext, "selections">) | null
+    >(null)
 
     // --- 列見出しのコンテキストメニュー ---
     const [colMenu, setColMenu] = useState<{
@@ -963,6 +968,24 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         }
     }, [editingCell])
 
+    // --- 行全体・列全体の選択 ---
+    const fullRow = useCallback(
+        (a: number, b: number): Selection => ({
+            start: { row: a, col: 0 },
+            end: { row: b, col: columns.length - 1 },
+            kind: "rows",
+        }),
+        [columns.length],
+    )
+    const fullCol = useCallback(
+        (a: number, b: number): Selection => ({
+            start: { row: 0, col: a },
+            end: { row: total - 1, col: b },
+            kind: "columns",
+        }),
+        [total],
+    )
+
     // --- セル操作 ---
     const handleCellMouseDown = useCallback(
         (r: number, c: number, e: React.MouseEvent) => {
@@ -998,14 +1021,11 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                 updateActiveSelection({ start: activeCell, end: { row: r, col: c } })
             }
             if (isRowDraggingRef.current && rowAnchorRef.current !== null) {
-                updateActiveSelection({
-                    start: { row: rowAnchorRef.current, col: 0 },
-                    end: { row: r, col: columns.length - 1 },
-                })
+                updateActiveSelection(fullRow(rowAnchorRef.current, r))
             }
             if (fillDragging) setFillTarget({ row: r, col: c })
         },
-        [activeCell, fillDragging, columns.length, updateActiveSelection],
+        [activeCell, fillDragging, fullRow, updateActiveSelection],
     )
 
     // コンテンツ座標 x（行ヘッダ込み）から列 index を求める。
@@ -1027,6 +1047,30 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             return colAtX(x < frozenRight ? x : x + (bodyRef.current?.scrollLeft ?? 0))
         },
         [colAtX, colLeft, columns.length, frozenColumns],
+    )
+    /** 画面上の x から列 index を求める（固定列はスクロールしない）。 */
+    const colAtClientX = useCallback(
+        (clientX: number): number => {
+            const left = headerRef.current?.getBoundingClientRect().left ?? 0
+            return colAtViewX(Math.max(0, clientX - left) + rowHeaderWidth)
+        },
+        [colAtViewX, rowHeaderWidth],
+    )
+    /** 画面上の y を行の位置にする。小数部は行の中での位置（0.5 が真ん中）。 */
+    const rowPosAt = useCallback(
+        (clientY: number): number => {
+            const body = bodyRef.current?.getBoundingClientRect()
+            const band = frozenRef.current?.getBoundingClientRect()
+            if (!body) return 0
+            const last = Math.max(0, total - 1)
+            if (band && (clientY < body.top || total <= bodyOffset)) {
+                const y = Math.max(0, clientY - band.top) / rowHeight
+                return Math.min(y, Math.min(bodyOffset - 1, last) + 0.99)
+            }
+            const y = Math.max(0, clientY - body.top) + getBodyTop()
+            return Math.min(y / rowHeight + bodyOffset, last + 0.99)
+        },
+        [bodyOffset, getBodyTop, rowHeight, total],
     )
 
     // --- ドラッグ中のエッジオートスクロール（C: 選択/行選択/フィル） ---
@@ -1102,10 +1146,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             if (isDraggingRef.current && activeCell) {
                 updateActiveSelection({ start: activeCell, end: { row, col } })
             } else if (isRowDraggingRef.current && rowAnchorRef.current !== null) {
-                updateActiveSelection({
-                    start: { row: rowAnchorRef.current, col: 0 },
-                    end: { row, col: columns.length - 1 },
-                })
+                updateActiveSelection(fullRow(rowAnchorRef.current, row))
             } else if (fillDraggingRef.current) {
                 setFillTarget({ row, col })
             }
@@ -1121,25 +1162,214 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         total,
         getBodyTop,
         setBodyTop,
+        fullRow,
         updateActiveSelection,
     ])
 
-    // --- 行ヘッダ（行全体の選択） ---
-    const fullRow = useCallback(
-        (a: number, b: number): Selection => ({
-            start: { row: a, col: 0 },
-            end: { row: b, col: columns.length - 1 },
-        }),
-        [columns.length],
+    // --- 列・行のドラッグ移動（並びの反映はホスト＝controlled） ---
+    /** 端の近くまで来ていたら、その方向へ本体をスクロールする。 */
+    const scrollAtEdge = useCallback(
+        (clientX: number | null, clientY: number | null) => {
+            const el = bodyRef.current
+            if (!el) return
+            const rect = el.getBoundingClientRect()
+            // 押した位置からその端のほうへ動いたときだけスクロールする。
+            const speed = (pos: number, start: number, from: number, to: number): number => {
+                const above = from + EDGE_SCROLL_ZONE - pos
+                const below = pos - (to - EDGE_SCROLL_ZONE)
+                if (above > 0 && pos < start - EDGE_SCROLL_THRESHOLD) {
+                    return -Math.min(EDGE_SCROLL_MAX_SPEED, above / 2)
+                }
+                if (below > 0 && pos > start + EDGE_SCROLL_THRESHOLD) {
+                    return Math.min(EDGE_SCROLL_MAX_SPEED, below / 2)
+                }
+                return 0
+            }
+            const start = dragStartRef.current
+            if (clientX !== null) el.scrollLeft += speed(clientX, start.x, rect.left, rect.right)
+            // 固定行の上にいるときは、固定行を指しているのでスクロールしない。
+            if (clientY !== null && !(frozenRef.current && clientY < rect.top)) {
+                const dy = speed(clientY, start.y, rect.top, rect.bottom)
+                if (dy !== 0) setBodyTop(getBodyTop() + dy)
+            }
+        },
+        [getBodyTop, setBodyTop],
     )
+    // つかんだ列（行）。kept は、選択済みの列をつかんだので選択を変えずにいる印。
+    const grabbedColsRef = useRef<Run & { at: number; kept: boolean }>({
+        at: 0,
+        from: 0,
+        count: 1,
+        kept: false,
+    })
+    const grabbedRowsRef = useRef<Run & { at: number }>({ at: 0, from: 0, count: 1 })
+    /** 落とす先の列と、その左右どちら側か。 */
+    const colDropAt = (clientX: number): DropSide => {
+        const at = colAtClientX(clientX)
+        // onColumnReorder は「移動後の位置」を渡すので、入る側はつかんだ列との前後で決まる。
+        if (!onColumnsMove) return { at, after: at > grabbedColsRef.current.at }
+        const scrolled = at < frozenColumns ? 0 : (bodyRef.current?.scrollLeft ?? 0)
+        const left =
+            (headerRef.current?.getBoundingClientRect().left ?? 0) +
+            colLeft(at) -
+            rowHeaderWidth -
+            scrolled
+        return { at, after: clientX > left + getColWidth(at) / 2 }
+    }
+    const colDrag = usePointerDrag({
+        onMove: (e) => {
+            setDraggedCols(grabbedColsRef.current)
+            // 見出しの左右の端まで来たら横へスクロールする（ヘッダは handleScroll で追従）。
+            const body = bodyRef.current
+            const rect = headerRef.current?.getBoundingClientRect()
+            if (body && rect) {
+                if (e.clientX > rect.right - EDGE_SCROLL_ZONE) {
+                    body.scrollLeft += EDGE_SCROLL_MAX_SPEED
+                } else if (e.clientX < rect.left + EDGE_SCROLL_ZONE) {
+                    body.scrollLeft -= EDGE_SCROLL_MAX_SPEED
+                }
+            }
+            const drop = colDropAt(e.clientX)
+            setColDrop(staysInPlace(grabbedColsRef.current, gapOf(drop)) ? null : drop)
+        },
+        onDrop: (e) => {
+            const { at, from, count } = grabbedColsRef.current
+            const drop = colDropAt(e.clientX)
+            if (!onColumnsMove) {
+                if (drop.at !== at) onColumnReorder?.(at, drop.at)
+                return
+            }
+            const gap = gapOf(drop)
+            if (!staysInPlace({ from, count }, gap)) onColumnsMove(from, count, gap)
+        },
+        onClick: () => {
+            const { at, kept } = grabbedColsRef.current
+            if (!kept) return
+            colAnchorRef.current = at
+            setActiveCell({ row: 0, col: at })
+            setSelection(fullCol(at, at))
+        },
+        onEnd: () => {
+            setDraggedCols(null)
+            setColDrop(null)
+        },
+    })
+    const handleColPointerDown = (c: number, e: React.PointerEvent) => {
+        if (e.button !== 0 || e.pointerType === "touch") return
+        if (!onColumnsMove) {
+            if (!onColumnReorder) return
+            grabbedColsRef.current = { at: c, from: c, count: 1, kept: false }
+        } else {
+            // Shift・Ctrl は選択を足す操作なので、つかまない。
+            if (hasModifier(e)) return
+            const sel = selections.length === 1 ? selections[0]! : null
+            const rect = sel && isWholeColumns(sel, total) ? normalizeRect(sel) : null
+            const kept = rect !== null && c >= rect.c1 && c <= rect.c2
+            const { c1, c2 } = kept ? rect : { c1: c, c2: c }
+            grabbedColsRef.current = { at: c, from: c1, count: c2 - c1 + 1, kept }
+        }
+        colDrag.start(e, "x")
+    }
+
+    const rowDropAt = (clientY: number): DropSide => {
+        const pos = rowPosAt(clientY)
+        return { at: Math.floor(pos), after: pos % 1 >= 0.5 }
+    }
+    const rowDrag = usePointerDrag({
+        onMove: (e) => {
+            scrollAtEdge(null, e.clientY)
+            const drop = rowDropAt(e.clientY)
+            setRowDrop(staysInPlace(grabbedRowsRef.current, gapOf(drop)) ? null : drop)
+        },
+        onDrop: (e) => {
+            const { from, count } = grabbedRowsRef.current
+            const gap = gapOf(rowDropAt(e.clientY))
+            if (!staysInPlace({ from, count }, gap)) onRowsMove?.(from, count, gap)
+        },
+        onClick: () => {
+            const { at } = grabbedRowsRef.current
+            rowAnchorRef.current = at
+            setActiveCell({ row: at, col: 0 })
+            setSelection(fullRow(at, at))
+        },
+        onEnd: () => setRowDrop(null),
+    })
+    // 行番号のドラッグは範囲選択なので、移動になるのは選択済みの行をつかんだときだけ。
+    const handleRowPointerDown = (r: number, e: React.PointerEvent) => {
+        if (!onRowsMove || e.button !== 0 || e.pointerType === "touch" || hasModifier(e)) return
+        const sel = selections.length === 1 ? selections[0]! : null
+        if (!sel || !isWholeRows(sel, columns.length)) return
+        const { r1, r2 } = normalizeRect(sel)
+        if (r < r1 || r > r2) return
+        grabbedRowsRef.current = { at: r, from: r1, count: r2 - r1 + 1 }
+        dragStartRef.current = { x: e.clientX, y: e.clientY }
+        rowDrag.start(e, "y")
+    }
+
+    // --- 選択枠のドラッグ移動 ---
+    const grabbedRangeRef = useRef<{ from: Selection; offset: Cell } | null>(null)
+    const cellAtPoint = (e: { clientX: number; clientY: number }): Cell => {
+        const left = bodyRef.current?.getBoundingClientRect().left ?? 0
+        return {
+            row: Math.floor(rowPosAt(e.clientY)),
+            col: colAtViewX(Math.max(0, e.clientX - left)),
+        }
+    }
+    /** 移動先の範囲。表の外へははみ出さない。 */
+    const moveTargetAt = (e: PointerEvent): Rect | null => {
+        if (!grabbedRangeRef.current) return null
+        const { from, offset } = grabbedRangeRef.current
+        const height = from.end.row - from.start.row
+        const width = from.end.col - from.start.col
+        const cell = cellAtPoint(e)
+        const r1 = Math.max(0, Math.min(total - 1 - height, cell.row - offset.row))
+        const c1 = Math.max(0, Math.min(columns.length - 1 - width, cell.col - offset.col))
+        return { r1, r2: r1 + height, c1, c2: c1 + width }
+    }
+    const rangeDrag = usePointerDrag({
+        onMove: (e) => {
+            scrollAtEdge(e.clientX, e.clientY)
+            setMoveTarget(moveTargetAt(e))
+        },
+        onDrop: (e) => {
+            const from = grabbedRangeRef.current?.from
+            const to = moveTargetAt(e)
+            if (!from || !to || (to.r1 === from.start.row && to.c1 === from.start.col)) return
+            onRangeMove?.(from, { row: to.r1, col: to.c1 }, e.ctrlKey || e.metaKey)
+        },
+        onEnd: () => setMoveTarget(null),
+    })
+    const handleRangePointerDown = (e: React.PointerEvent) => {
+        const sel = selections[0]
+        if (!sel || e.button !== 0 || e.pointerType === "touch" || e.shiftKey) return
+        const from = normalizeSelection(sel)
+        const cell = cellAtPoint(e)
+        // つかんだセルがポインタの下に残るように、左上からの距離を覚える。
+        const within = (n: number, min: number, max: number) =>
+            Math.min(max, Math.max(min, n)) - min
+        grabbedRangeRef.current = {
+            from,
+            offset: {
+                row: within(cell.row, from.start.row, from.end.row),
+                col: within(cell.col, from.start.col, from.end.col),
+            },
+        }
+        dragStartRef.current = { x: e.clientX, y: e.clientY }
+        rangeDrag.start(e, "both")
+    }
+
+    // --- 行ヘッダ（行全体の選択） ---
     const handleRowHeaderMouseDown = useCallback(
         (r: number, e: React.MouseEvent) => {
             if (editingCell && !commitEdit()) {
                 e.preventDefault()
+                rowDrag.cancel()
                 return
             }
             if (e.button !== 0) return
             setCtxMenu(null)
+            // 選択済みの行をつかんだ。動かさずに離したときに、その行だけの選択にする。
+            if (rowDrag.isActive()) return
             if (e.shiftKey && rowAnchorRef.current !== null) {
                 updateActiveSelection(fullRow(rowAnchorRef.current, r))
             } else if (e.ctrlKey || e.metaKey) {
@@ -1154,27 +1384,31 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             isRowDraggingRef.current = true
             dragStartRef.current = { x: e.clientX, y: e.clientY }
         },
-        [editingCell, commitEdit, fullRow, setSelection, updateActiveSelection, addSelection],
+        [
+            editingCell,
+            commitEdit,
+            rowDrag,
+            fullRow,
+            setSelection,
+            updateActiveSelection,
+            addSelection,
+        ],
     )
 
     // --- 列ヘッダ（列全体の選択） ---
-    const fullCol = useCallback(
-        (a: number, b: number): Selection => ({
-            start: { row: 0, col: a },
-            end: { row: total - 1, col: b },
-        }),
-        [total],
-    )
     const handleColHeaderMouseDown = useCallback(
         (c: number, e: React.MouseEvent) => {
             if (editingHeader !== null) return
             if (editingCell && !commitEdit()) {
                 e.preventDefault()
+                colDrag.cancel()
                 return
             }
             // 行が 1 つも無いときは、選べるセルが無い。
             if (e.button !== 0 || total === 0) return
             setCtxMenu(null)
+            // 選択済みの列をつかんだ。動かさずに離したときに、その列だけの選択にする。
+            if (colDrag.isActive() && grabbedColsRef.current.kept) return
             if (e.shiftKey && colAnchorRef.current !== null) {
                 updateActiveSelection(fullCol(colAnchorRef.current, c))
             } else if (e.ctrlKey || e.metaKey) {
@@ -1188,12 +1422,15 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             }
             // 列名をつかんだときは並べ替えのドラッグになるので、範囲選択は始めない。
             const onLabel = (e.target as HTMLElement).closest(".vox-header-label") !== null
-            isColDraggingRef.current = !(onColumnReorder && onLabel)
+            const movable = onColumnsMove ? !hasModifier(e) : !!onColumnReorder
+            isColDraggingRef.current = !(movable && onLabel)
         },
         [
             editingHeader,
             editingCell,
             onColumnReorder,
+            onColumnsMove,
+            colDrag,
             commitEdit,
             total,
             fullCol,
@@ -1218,6 +1455,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         setSelection({
             start: { row: 0, col: 0 },
             end: { row: total - 1, col: columns.length - 1 },
+            kind: "all",
         })
     }, [editingCell, commitEdit, total, columns.length, setSelection])
 
@@ -1253,7 +1491,8 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
     }, [editingHeader, headerEditValue, columns, sort, filters, search, queryKey, onColumnRename])
     useEffect(() => {
         if (editingHeader !== null && headerInputRef.current) {
-            headerInputRef.current.focus()
+            // 見出しだけが横に動いて、本体とずれないようにする。
+            headerInputRef.current.focus({ preventScroll: true })
             headerInputRef.current.select()
         }
     }, [editingHeader])
@@ -1337,76 +1576,6 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         },
         [onFilterButtonClick],
     )
-
-    // --- 列ドラッグ並べ替え（列順の反映はホスト＝controlled） ---
-    // HTML5 のドラッグ＆ドロップは使わない。ファイルのドロップを受け取るデスクトップアプリ
-    //（Windows の Tauri の既定設定）では、画面内の HTML5 ドラッグが届かないため。
-    const handleColPointerDown = useCallback(
-        (c: number, e: React.PointerEvent) => {
-            if (!onColumnReorder || e.button !== 0 || e.pointerType === "touch") return
-            setColPress({ col: c, x: e.clientX, id: e.pointerId })
-        },
-        [onColumnReorder],
-    )
-    /** 画面上の x から列 index を求める（固定列はスクロールしない）。 */
-    const headerColAt = useCallback(
-        (clientX: number): number => {
-            const left = headerRef.current?.getBoundingClientRect().left ?? 0
-            return colAtViewX(Math.max(0, clientX - left) + rowHeaderWidth)
-        },
-        [colAtViewX, rowHeaderWidth],
-    )
-    const dragMovedRef = useRef(false)
-    useEffect(() => {
-        if (!colPress) return
-        const finish = () => {
-            dragMovedRef.current = false
-            setColPress(null)
-            setDragCol(null)
-            setDropCol(null)
-        }
-        const onMove = (e: PointerEvent) => {
-            if (e.pointerId !== colPress.id) return
-            if (!dragMovedRef.current) {
-                if (Math.abs(e.clientX - colPress.x) < COLUMN_DRAG_THRESHOLD) return
-                dragMovedRef.current = true
-                setDragCol(colPress.col)
-            }
-            // 見出しの左右の端まで来たら横へスクロールする（ヘッダは handleScroll で追従）。
-            const body = bodyRef.current
-            const rect = headerRef.current?.getBoundingClientRect()
-            if (body && rect) {
-                if (e.clientX > rect.right - EDGE_SCROLL_ZONE) {
-                    body.scrollLeft += EDGE_SCROLL_MAX_SPEED
-                } else if (e.clientX < rect.left + EDGE_SCROLL_ZONE) {
-                    body.scrollLeft -= EDGE_SCROLL_MAX_SPEED
-                }
-            }
-            setDropCol(headerColAt(e.clientX))
-        }
-        const onUp = (e: PointerEvent) => {
-            if (e.pointerId !== colPress.id) return
-            const to = dragMovedRef.current ? headerColAt(e.clientX) : colPress.col
-            finish()
-            if (to !== colPress.col) onColumnReorder?.(colPress.col, to)
-        }
-        const onCancel = (e: PointerEvent) => {
-            if (e.pointerId === colPress.id) finish()
-        }
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") finish()
-        }
-        window.addEventListener("pointermove", onMove)
-        window.addEventListener("pointerup", onUp)
-        window.addEventListener("pointercancel", onCancel)
-        window.addEventListener("keydown", onKey)
-        return () => {
-            window.removeEventListener("pointermove", onMove)
-            window.removeEventListener("pointerup", onUp)
-            window.removeEventListener("pointercancel", onCancel)
-            window.removeEventListener("keydown", onKey)
-        }
-    }, [colPress, headerColAt, onColumnReorder])
 
     // --- リサイズ ---
     const handleResizeStart = useCallback(
@@ -1883,9 +2052,18 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         labels,
     ])
 
+    /** 切り取りをホストに任せる（onCut）。コピーも消去もしない。 */
+    const requestCut = useCallback(() => {
+        const sel = selections[0]
+        if (readOnly || !sel) return
+        if (selections.length > 1) platform.notify("error", labels.cutMultipleRanges)
+        else onCut?.(normalizeSelection(sel))
+    }, [readOnly, selections, platform, labels, onCut])
+
     const handleCut = useCallback(async () => {
         if (readOnly) return
         if (selRects.length === 0) return
+        if (onCut) return requestCut()
         if (totalCellCount(selRects) > HEAVY_CELL_LIMIT) {
             platform.notify("error", labels.selectionTooLarge)
             return
@@ -1901,6 +2079,8 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
     }, [
         readOnly,
         selRects,
+        onCut,
+        requestCut,
         platform,
         labels,
         resultKeyRef,
@@ -2276,7 +2456,15 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             }
             row = Math.max(0, Math.min(total - 1, row))
             col = Math.max(0, Math.min(columns.length - 1, col))
-            updateActiveSelection({ start: activeRange?.start ?? cell, end: { row, col } })
+            const kind =
+                row === head.row && col === head.col
+                    ? activeRange?.kind
+                    : kindAfterExtend(activeRange?.kind, dr !== 0)
+            updateActiveSelection({
+                start: activeRange?.start ?? cell,
+                end: { row, col },
+                ...(kind ? { kind } : {}),
+            })
             // 動かした方向だけ追従する（列全体を選んで横へ広げたとき、最終行へ飛ばないように）。
             scrollIntoView(dr !== 0 ? row : null, dc !== 0 ? col : null)
         },
@@ -2351,6 +2539,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                 }
                 if (!readOnly && (e.key === "x" || e.key === "X")) {
                     e.preventDefault()
+                    if (onCut) return requestCut()
                     const tsv = buildTsvFromCache(selRects)
                     if (tsv !== null) {
                         // 書き込めたときだけ消す（失敗時に消してしまうとデータが消失する）。
@@ -2417,6 +2606,14 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                 return
             }
 
+            if (e.key === "Escape" && cutRange && onCutCancel) {
+                // ドラッグ中の Esc は、ドラッグの取り消しに使う。
+                if (colDrag.isActive() || rowDrag.isActive() || rangeDrag.isActive()) return
+                e.preventDefault()
+                onCutCancel()
+                return
+            }
+
             // 文字キーは IME プロキシ（不可視 textarea）へ入力されるため、扱わない場合でも
             // 既定動作を止める。止めないと打った文字が textarea に溜まり、次の IME 入力の
             // 確定文字列に混ざる。
@@ -2438,14 +2635,16 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             if (e.key === " " && !e.altKey && !e.metaKey && e.ctrlKey !== e.shiftKey) {
                 e.preventDefault()
                 if (total === 0) return
-                const { start, end } = activeRange ?? { start: activeCell, end: activeCell }
-                if (e.ctrlKey) {
-                    colAnchorRef.current = start.col
-                    updateActiveSelection(fullCol(start.col, end.col))
-                } else {
-                    rowAnchorRef.current = start.row
-                    updateActiveSelection(fullRow(start.row, end.row))
+                const { start, end, kind }: Selection = activeRange ?? {
+                    start: activeCell,
+                    end: activeCell,
                 }
+                const next = e.ctrlKey ? fullCol(start.col, end.col) : fullRow(start.row, end.row)
+                if (e.ctrlKey) colAnchorRef.current = start.col
+                else rowAnchorRef.current = start.row
+                // 行全体を選んでいて列全体へ（またはその逆へ）広げたら、全選択になる。
+                const all = kind === "all" || kind === (e.ctrlKey ? "rows" : "columns")
+                updateActiveSelection(all ? { ...next, kind: "all" } : next)
                 return
             }
             if (!readOnly && mod && !e.altKey && !e.shiftKey) {
@@ -2554,6 +2753,13 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             selRects,
             platform,
             clearSelectedCells,
+            onCut,
+            requestCut,
+            cutRange,
+            onCutCancel,
+            colDrag,
+            rowDrag,
+            rangeDrag,
             reportCopyError,
             resultKeyRef,
             notifyChanged,
@@ -2597,7 +2803,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                 setActiveCell({ row: r, col: c })
                 setSelection({ start: { row: r, col: c }, end: { row: r, col: c } })
             }
-            setCtxMenu({ x: e.clientX, y: e.clientY })
+            setCtxMenu({ x: e.clientX, y: e.clientY, target: "cell", row: r, col: c })
         },
         [editingCell, commitEdit, selRects, setSelection],
     )
@@ -2605,33 +2811,44 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         (r: number, e: React.MouseEvent) => {
             e.preventDefault()
             if (editingCell && !commitEdit()) return
-            const inSelection = selRects.some(
-                (rect) =>
-                    r >= rect.r1 && r <= rect.r2 && rect.c1 === 0 && rect.c2 === columns.length - 1,
-            )
+            const inSelection = selections.some((sel) => {
+                const { r1, r2 } = normalizeRect(sel)
+                return isWholeRows(sel, columns.length) && r >= r1 && r <= r2
+            })
             if (!inSelection) {
                 rowAnchorRef.current = r
                 setActiveCell({ row: r, col: 0 })
                 setSelection(fullRow(r, r))
             }
-            setCtxMenu({ x: e.clientX, y: e.clientY })
+            setCtxMenu({ x: e.clientX, y: e.clientY, target: "rowHeader", row: r, col: null })
         },
-        [editingCell, commitEdit, selRects, columns.length, setSelection, fullRow],
+        [editingCell, commitEdit, selections, columns.length, setSelection, fullRow],
     )
+    // 左上の角のメニューは、ホストが項目を決めるとき（contextMenuItems）だけ出す。
+    const handleCornerContextMenu = (e: React.MouseEvent) => {
+        if (!contextMenuItems) return
+        e.preventDefault()
+        if (editingCell && !commitEdit()) return
+        handleSelectAll()
+        setColMenu(null)
+        setCtxMenu({ x: e.clientX, y: e.clientY, target: "corner", row: null, col: null })
+    }
     // 列見出しの右クリック。選択中の列の上なら選択を保ち、そうでなければその列を選ぶ。
     // 出せる項目が無いとき（対応するコールバックが 1 つも無い）はブラウザのメニューのままにする。
     const canEditColumns = !readOnly && !!(onInsertColumn || onDeleteColumns)
-    const hasColMenu = canEditColumns || !!(onHideColumns || onSortChange || onFilterButtonClick)
+    const hasColMenu =
+        canEditColumns ||
+        !!(onHideColumns || onSortChange || onFilterButtonClick || contextMenuItems)
     const handleColHeaderContextMenu = useCallback(
         (c: number, e: React.MouseEvent) => {
             if (editingHeader !== null || !hasColMenu) return
             e.preventDefault()
             if (editingCell && !commitEdit()) return
-            const full = selRects.filter((rect) => rect.r1 === 0 && rect.r2 >= total - 1)
+            const full = normalizeRects(selections.filter((sel) => isWholeColumns(sel, total)))
             let cols = [c]
             if (cellInRects(full, 0, c)) {
                 cols = columns.map((_, i) => i).filter((i) => cellInRects(full, 0, i))
-            } else {
+            } else if (total > 0) {
                 colAnchorRef.current = c
                 setActiveCell({ row: 0, col: c })
                 setSelection(fullCol(c, c))
@@ -2651,7 +2868,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             hasColMenu,
             editingCell,
             commitEdit,
-            selRects,
+            selections,
             total,
             columns,
             setSelection,
@@ -2697,22 +2914,22 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                 }
             },
             focusCell: (row, col) => {
+                markPicked()
                 setActiveCell({ row, col })
                 setSelection({ start: { row, col }, end: { row, col } })
                 focusProxy()
             },
             getSelection: () => selections,
             setSelection: (sel) => {
+                markPicked()
                 setSelections(sel)
                 // いまのセルが選択の外に取り残されないようにする。
                 const last = sel[sel.length - 1]
-                if (!last) setActiveCell(null)
-                else if (
-                    !activeCell ||
-                    !cellInRects([normalizeRect(last)], activeCell.row, activeCell.col)
-                ) {
-                    setActiveCell({ ...last.start })
-                }
+                setActiveCell((cell) => {
+                    if (!last) return null
+                    const inside = cell && cellInRects([normalizeRect(last)], cell.row, cell.col)
+                    return inside ? cell : { ...last.start }
+                })
             },
             getActiveCell: () => (activeCell ? { ...activeCell } : null),
             getCellValue: (row, col) => {
@@ -2724,6 +2941,20 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             },
             getRowId: (row) => rows.get(row)?.id,
             startEdit: (row, col) => startEdit(row, col),
+            startHeaderEdit: (col) => {
+                if (!onColumnRename || !columns[col] || editingHeader === col) return
+                if (editingCell && !commitEdit()) return
+                commitHeaderEdit()
+                scrollIntoView(null, col)
+                startHeaderEdit(col)
+            },
+            isEditing: () =>
+                editingCellRef.current !== null || editingHeader !== null || proxyComposing,
+            commitEdit: () => {
+                if (proxyComposing) return false
+                commitHeaderEdit()
+                return editingCellRef.current === null || commitEdit()
+            },
             getLocalEdits: () => editBuffer.getLocalEdits(),
             clearLocalEdits: () => editBuffer.clear(),
             undo: () => void editBuffer.undo(),
@@ -2740,12 +2971,21 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
             activeCell,
             rows,
             total,
-            columns.length,
+            columns,
             setSelection,
             startEdit,
             editBuffer,
             invalidate,
             focusProxy,
+            markPicked,
+            onColumnRename,
+            editingCell,
+            editingHeader,
+            proxyComposing,
+            commitEdit,
+            commitHeaderEdit,
+            startHeaderEdit,
+            scrollIntoView,
         ],
     )
 
@@ -2789,6 +3029,111 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
     const showsInBody = (rect: Rect): boolean =>
         rect.r2 >= bodyOffset &&
         (scrollScale === 1 || (rect.r2 >= visibleStart && rect.r1 < visibleEnd))
+
+    /**
+     * 範囲を、本体／固定行バンド × 固定列／それ以外 の 4 か所のうち 1 か所に収まる分だけ切り出し、
+     * 枠を置く位置を返す。そこに見える部分が無ければ null。
+     */
+    const outlineIn = (
+        rect: Rect,
+        area: "body" | "band",
+        frozen: boolean,
+    ): {
+        rect: Rect
+        style: { left: number; top: number; width: number; height: number }
+    } | null => {
+        const c1 = frozen ? rect.c1 : Math.max(rect.c1, frozenCols)
+        const c2 = frozen ? Math.min(rect.c2, frozenCols - 1) : rect.c2
+        if (c1 > c2) return null
+        const x = { left: colLeft(c1), width: colLeft(c2) + getColWidth(c2) - colLeft(c1) }
+        if (area === "body") {
+            // 固定行だけの範囲は本体に描かない。跨ぐ場合は本体側の行に切り詰める。
+            if (!showsInBody(rect)) return null
+            const r1 = Math.max(rect.r1, scrollScale === 1 ? bodyOffset : visibleStart)
+            const r2 = scrollScale === 1 ? rect.r2 : Math.min(rect.r2, visibleEnd - 1)
+            return { rect: { r1, r2, c1, c2 }, style: { ...x, ...bodyOutline(rect) } }
+        }
+        if (rect.r1 >= frozenCount) return null
+        const r2 = Math.min(rect.r2, frozenCount - 1)
+        return {
+            rect: { r1: rect.r1, r2, c1, c2 },
+            style: { ...x, top: rect.r1 * rowHeight, height: (r2 - rect.r1 + 1) * rowHeight },
+        }
+    }
+    // 切り取り中の範囲。行や列が減っても、表の外へは描かない。
+    const cutRect = ((): Rect | null => {
+        if (!cutRange) return null
+        const rect = normalizeRect(cutRange)
+        const r2 = Math.min(rect.r2, total - 1)
+        const c2 = Math.min(rect.c2, columns.length - 1)
+        return rect.r1 > r2 || rect.c1 > c2 ? null : { ...rect, r2, c2 }
+    })()
+    // 選択枠をつかめるのは、選択が 1 つで、編集もフィルもしていないとき。
+    const grabbableRect =
+        onRangeMove && selRects.length === 1 && !editingCell && !fillDragging ? selRects[0]! : null
+    /** 4 か所のうち 1 か所に描く枠（選択・切り取り・移動先）と、選択枠をつかむための縁。 */
+    const renderOutlines = (area: "body" | "band", frozen: boolean): ReactElement => {
+        const outline = (rect: Rect | null, className: string, key?: number) => {
+            const piece = rect && outlineIn(rect, area, frozen)
+            return piece && <div key={key} className={className} style={piece.style} />
+        }
+        const grab = grabbableRect && outlineIn(grabbableRect, area, frozen)
+        return (
+            <>
+                {selRects.map((rect, i) => outline(rect, "vox-selection-outline", i))}
+                {outline(cutRect, "vox-cut-outline")}
+                {outline(moveTarget, "vox-move-outline")}
+                {grab && grabbableRect && renderGrabEdges(grabbableRect, grab.rect, grab.style)}
+            </>
+        )
+    }
+    /** 選択枠の縁。固定列などで切り分けた境目には置かない。 */
+    const renderGrabEdges = (
+        whole: Rect,
+        part: Rect,
+        { left, top, width, height }: { left: number; top: number; width: number; height: number },
+    ): ReactElement[] => {
+        const right = left + width - GRAB_SIZE
+        const bottom = top + height - GRAB_SIZE
+        const edges: [boolean, CSSProperties][] = [
+            [part.r1 === whole.r1, { left, top, width, height: GRAB_SIZE }],
+            [part.c1 === whole.c1, { left, top, width: GRAB_SIZE, height }],
+            [
+                part.r2 === whole.r2,
+                { left, top: bottom, width: width - GRAB_CORNER_GAP, height: GRAB_SIZE },
+            ],
+            [
+                part.c2 === whole.c2,
+                { left: right, top, width: GRAB_SIZE, height: height - GRAB_CORNER_GAP },
+            ],
+        ]
+        return edges.flatMap(([shown, edgeStyle], i) =>
+            shown
+                ? [
+                      <div
+                          key={`grab-${i}`}
+                          className="vox-grab-edge"
+                          style={edgeStyle}
+                          onPointerDown={handleRangePointerDown}
+                          onMouseDown={(e) => {
+                              // つかんだとき以外（Shift+クリックやタッチ）は、下のセルを押したのと同じ。
+                              if (rangeDrag.isActive()) return setCtxMenu(null)
+                              const { row, col } = cellAtPoint(e)
+                              handleCellMouseDown(row, col, e)
+                          }}
+                          onDoubleClick={(e) => {
+                              const { row, col } = cellAtPoint(e)
+                              startEdit(row, col)
+                          }}
+                          onContextMenu={(e) => {
+                              const { row, col } = cellAtPoint(e)
+                              handleCellContextMenu(row, col, e)
+                          }}
+                      />,
+                  ]
+                : [],
+        )
+    }
 
     // 並べ替え・絞り込みは読み取り操作なので readOnly でも出す（隠すのは編集系のみ）。
     const renderHeaderActions = (c: number): ReactElement | null => {
@@ -3000,7 +3345,14 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         return (
             <div
                 key={rowIdx}
-                className="vox-row"
+                className={
+                    "vox-row" +
+                    (rowDrop?.at === rowIdx
+                        ? rowDrop.after
+                            ? " vox-row--drop-after"
+                            : " vox-row--drop"
+                        : "")
+                }
                 style={{ top, height: rowHeight }}
                 role="row"
                 aria-rowindex={rowIdx + 2}
@@ -3010,6 +3362,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                     role="rowheader"
                     aria-colindex={1}
                     style={{ width: rowHeaderWidth, height: rowHeight }}
+                    onPointerDown={(e) => handleRowPointerDown(rowIdx, e)}
                     onMouseDown={(e) => handleRowHeaderMouseDown(rowIdx, e)}
                     onMouseEnter={() =>
                         isRowDraggingRef.current &&
@@ -3124,6 +3477,136 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         !!platformOverride?.clipboard?.readText ||
         (typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function")
 
+    // --- メニューの項目 ---
+    const cellMenuGroups = (): MenuAction[][] => {
+        const none = selRects.length === 0
+        const copy: MenuAction = {
+            key: "copy",
+            label: labels.contextCopy,
+            disabled: none,
+            onSelect: () => void handleCopy(),
+        }
+        const exportCsv: MenuAction = {
+            key: "exportCsv",
+            label: labels.contextExportCsv,
+            disabled: none,
+            onSelect: () => void handleExportCsv(),
+        }
+        // readOnly でもコピーと書き出しはできる（編集系は出さない）。
+        if (readOnly) return [[copy, exportCsv]]
+        const insertRow = (pos: "above" | "below"): MenuAction => ({
+            key: pos === "above" ? "insertRowAbove" : "insertRowBelow",
+            label: pos === "above" ? labels.contextInsertRowAbove : labels.contextInsertRowBelow,
+            disabled: !activeCell,
+            onSelect: () => {
+                if (activeCell) onInsertRow?.(activeCell.row, pos)
+            },
+        })
+        return [
+            [
+                {
+                    key: "cut",
+                    label: labels.contextCut,
+                    disabled: none,
+                    onSelect: () => void handleCut(),
+                },
+                copy,
+                {
+                    key: "paste",
+                    label: labels.contextPaste,
+                    disabled: !activeCell || !canReadClipboard,
+                    onSelect: () => void handlePasteFromMenu(),
+                },
+                exportCsv,
+            ],
+            onInsertRow ? [insertRow("above"), insertRow("below")] : [],
+            onDeleteRows
+                ? [
+                      {
+                          key: "deleteRows",
+                          label: labels.contextDeleteRows,
+                          disabled: none,
+                          onSelect: deleteSelectedRows,
+                      },
+                  ]
+                : [],
+            [
+                {
+                    key: "undo",
+                    label: labels.contextUndo,
+                    disabled: !editBuffer.canUndo(),
+                    onSelect: undo,
+                },
+                {
+                    key: "redo",
+                    label: labels.contextRedo,
+                    disabled: !editBuffer.canRedo(),
+                    onSelect: redo,
+                },
+            ],
+        ]
+    }
+    const columnMenuGroups = ({
+        col,
+        cols,
+        anchor,
+    }: NonNullable<typeof colMenu>): MenuAction[][] => {
+        const item = (key: string, label: string, onSelect: () => void): MenuAction => ({
+            key,
+            label,
+            onSelect,
+        })
+        const sorted = sort.some((s) => s.column === columns[col]?.name)
+        return [
+            onSortChange
+                ? [
+                      item("sortAsc", labels.contextSortAscending, () => sortByColumn(col, "asc")),
+                      item("sortDesc", labels.contextSortDescending, () =>
+                          sortByColumn(col, "desc"),
+                      ),
+                      {
+                          ...item("sortClear", labels.sortClear, () => clearSortColumn(col)),
+                          disabled: !sorted,
+                      },
+                  ]
+                : [],
+            onFilterButtonClick
+                ? [item("filter", labels.contextFilter, () => onFilterButtonClick(col, anchor))]
+                : [],
+            canEditColumns && onInsertColumn
+                ? [
+                      item("insertColumnLeft", labels.contextInsertColumnLeft, () =>
+                          onInsertColumn(col, "left"),
+                      ),
+                      item("insertColumnRight", labels.contextInsertColumnRight, () =>
+                          onInsertColumn(col, "right"),
+                      ),
+                  ]
+                : [],
+            [
+                ...(canEditColumns && onDeleteColumns
+                    ? [
+                          item("deleteColumns", labels.contextDeleteColumns, () =>
+                              onDeleteColumns(cols),
+                          ),
+                      ]
+                    : []),
+                ...(onHideColumns
+                    ? [item("hideColumns", labels.contextHideColumns, () => onHideColumns(cols))]
+                    : []),
+            ],
+        ]
+    }
+    /** 内蔵の項目に、ホストの変更（contextMenuItems）を反映する。 */
+    const menuItemsFor = (
+        place: Omit<MenuContext, "selections">,
+        groups: MenuAction[][],
+    ): MenuItem[] => {
+        const defaults = joinMenuGroups(groups)
+        if (!contextMenuItems) return defaults
+        return trimSeparators(contextMenuItems({ ...place, selections }, defaults))
+    }
+
     // 一度も届いていないうちは「0 件」と決めつけず、読み込み中として扱う。
     const isEmpty = total === 0 && loaded && status !== "error"
     const isLoading = rows.size === 0 && !isEmpty && status !== "error"
@@ -3137,7 +3620,11 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
         <div
             ref={rootRef}
             id={gridId}
-            className={`vox-sheet${className ? ` ${className}` : ""}`}
+            className={
+                "vox-sheet" +
+                (moveTarget ? " vox-sheet--moving" : "") +
+                (className ? ` ${className}` : "")
+            }
             data-vox-theme={theme === "system" ? undefined : theme}
             role="grid"
             aria-rowcount={total + 1}
@@ -3175,6 +3662,7 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                     className="vox-corner"
                     style={{ width: rowHeaderWidth }}
                     onClick={handleSelectAll}
+                    onContextMenu={handleCornerContextMenu}
                 />
                 <div className="vox-header" ref={headerRef} role="row" aria-rowindex={1}>
                     {columns.map((col, c) => {
@@ -3195,9 +3683,13 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                                     (c < frozenCols ? " vox-header-cell--frozen-col" : "") +
                                     (c === frozenCols - 1 ? " vox-header-cell--frozen-last" : "") +
                                     (colSelected ? " vox-header-cell--selected" : "") +
-                                    (dragCol === c ? " vox-header-cell--dragging" : "") +
-                                    (dropCol === c && dragCol !== null && dragCol !== c
-                                        ? dropCol > dragCol
+                                    (draggedCols &&
+                                    c >= draggedCols.from &&
+                                    c < draggedCols.from + draggedCols.count
+                                        ? " vox-header-cell--dragging"
+                                        : "") +
+                                    (colDrop?.at === c
+                                        ? colDrop.after
                                             ? " vox-header-cell--drop-after"
                                             : " vox-header-cell--drop"
                                         : "")
@@ -3298,63 +3790,14 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                             style={{ height: frozenBandHeight, width: headerWidth }}
                         >
                             {frozenRowEls}
-                            {selRects
-                                .filter((rect) => rect.r1 < frozenCount && rect.c2 >= frozenCols)
-                                .map((rect, i) => {
-                                    const c1 = Math.max(rect.c1, frozenCols)
-                                    return (
-                                        <div
-                                            key={`fsel-${i}`}
-                                            className="vox-selection-outline"
-                                            style={{
-                                                left: colLeft(c1),
-                                                top: rect.r1 * rowHeight,
-                                                width:
-                                                    colLeft(rect.c2) +
-                                                    getColWidth(rect.c2) -
-                                                    colLeft(c1),
-                                                // バンドを跨ぐ選択はバンド内にクランプして描画する。
-                                                height:
-                                                    (Math.min(rect.r2, frozenCount - 1) -
-                                                        rect.r1 +
-                                                        1) *
-                                                    rowHeight,
-                                            }}
-                                        />
-                                    )
-                                })}
+                            {renderOutlines("band", false)}
                             {frozenCols > 0 && (
                                 <div
                                     className="vox-frozen-outline-layer"
                                     role="presentation"
                                     ref={bandFrozenOutlineRef}
                                 >
-                                    {selRects
-                                        .filter(
-                                            (rect) => rect.r1 < frozenCount && rect.c1 < frozenCols,
-                                        )
-                                        .map((rect, i) => {
-                                            const c2 = Math.min(rect.c2, frozenCols - 1)
-                                            return (
-                                                <div
-                                                    key={`fcolsel-${i}`}
-                                                    className="vox-selection-outline"
-                                                    style={{
-                                                        left: colLeft(rect.c1),
-                                                        top: rect.r1 * rowHeight,
-                                                        width:
-                                                            colLeft(c2) +
-                                                            getColWidth(c2) -
-                                                            colLeft(rect.c1),
-                                                        height:
-                                                            (Math.min(rect.r2, frozenCount - 1) -
-                                                                rect.r1 +
-                                                                1) *
-                                                            rowHeight,
-                                                    }}
-                                                />
-                                            )
-                                        })}
+                                    {renderOutlines("band", true)}
                                 </div>
                             )}
                             {renderImeProxy("band")}
@@ -3370,51 +3813,14 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                     style={{ height: spacerHeight, width: headerWidth }}
                 >
                     {bodyRows}
-                    {selRects
-                        // 固定バンド内で完結する選択は本体に描かない。跨ぐ場合は本体側の
-                        // 行範囲にクランプする（負の top で描画が乱れるのを防ぐ）。
-                        // 固定列にかかる部分は下の専用レイヤが描く。
-                        .filter((rect) => showsInBody(rect) && rect.c2 >= frozenCols)
-                        .map((rect, i) => {
-                            const c1 = Math.max(rect.c1, frozenCols)
-                            return (
-                                <div
-                                    key={`sel-${i}`}
-                                    className="vox-selection-outline"
-                                    style={{
-                                        ...bodyOutline(rect),
-                                        left: colLeft(c1),
-                                        width:
-                                            colLeft(rect.c2) + getColWidth(rect.c2) - colLeft(c1),
-                                    }}
-                                />
-                            )
-                        })}
+                    {renderOutlines("body", false)}
                     {frozenCols > 0 && (
                         <div
                             className="vox-frozen-outline-layer"
                             role="presentation"
                             ref={bodyFrozenOutlineRef}
                         >
-                            {selRects
-                                .filter((rect) => showsInBody(rect) && rect.c1 < frozenCols)
-                                .map((rect, i) => {
-                                    const c2 = Math.min(rect.c2, frozenCols - 1)
-                                    return (
-                                        <div
-                                            key={`fcolsel-${i}`}
-                                            className="vox-selection-outline"
-                                            style={{
-                                                ...bodyOutline(rect),
-                                                left: colLeft(rect.c1),
-                                                width:
-                                                    colLeft(c2) +
-                                                    getColWidth(c2) -
-                                                    colLeft(rect.c1),
-                                            }}
-                                        />
-                                    )
-                                })}
+                            {renderOutlines("body", true)}
                         </div>
                     )}
                     {renderImeProxy("body")}
@@ -3457,84 +3863,10 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                         setCtxMenu(null)
                         focusProxy()
                     }}
-                    items={
-                        readOnly
-                            ? // readOnly でもコピー/エクスポートは可能（編集系は出さない）。
-                              [
-                                  {
-                                      label: labels.contextCopy,
-                                      action: () => void handleCopy(),
-                                      disabled: !selMin,
-                                  },
-                                  {
-                                      label: labels.contextExportCsv,
-                                      action: () => void handleExportCsv(),
-                                      disabled: !selMin,
-                                  },
-                              ]
-                            : [
-                                  {
-                                      label: labels.contextCut,
-                                      action: () => void handleCut(),
-                                      disabled: !selMin,
-                                  },
-                                  {
-                                      label: labels.contextCopy,
-                                      action: () => void handleCopy(),
-                                      disabled: !selMin,
-                                  },
-                                  {
-                                      label: labels.contextPaste,
-                                      action: () => void handlePasteFromMenu(),
-                                      disabled: !activeCell || !canReadClipboard,
-                                  },
-                                  {
-                                      label: labels.contextExportCsv,
-                                      action: () => void handleExportCsv(),
-                                      disabled: !selMin,
-                                  },
-                                  ...(onInsertRow
-                                      ? ([
-                                            "sep" as const,
-                                            {
-                                                label: labels.contextInsertRowAbove,
-                                                action: () =>
-                                                    activeCell &&
-                                                    onInsertRow(activeCell.row, "above"),
-                                                disabled: !activeCell,
-                                            },
-                                            {
-                                                label: labels.contextInsertRowBelow,
-                                                action: () =>
-                                                    activeCell &&
-                                                    onInsertRow(activeCell.row, "below"),
-                                                disabled: !activeCell,
-                                            },
-                                        ] as const)
-                                      : []),
-                                  ...(onDeleteRows
-                                      ? ([
-                                            "sep" as const,
-                                            {
-                                                label: labels.contextDeleteRows,
-                                                action: deleteSelectedRows,
-                                                disabled: selRects.length === 0,
-                                            },
-                                        ] as const)
-                                      : []),
-                                  "sep" as const,
-                                  {
-                                      label: labels.contextUndo,
-                                      action: undo,
-                                      disabled: !editBuffer.canUndo(),
-                                  },
-                                  {
-                                      label: labels.contextRedo,
-                                      action: redo,
-                                      disabled: !editBuffer.canRedo(),
-                                  },
-                              ]
-                    }
+                    items={menuItemsFor(
+                        { target: ctxMenu.target, row: ctxMenu.row, col: ctxMenu.col },
+                        cellMenuGroups(),
+                    )}
                 />
             )}
 
@@ -3546,66 +3878,10 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                         setColMenu(null)
                         focusProxy()
                     }}
-                    items={joinMenuGroups([
-                        onSortChange
-                            ? [
-                                  {
-                                      label: labels.contextSortAscending,
-                                      action: () => sortByColumn(colMenu.col, "asc"),
-                                  },
-                                  {
-                                      label: labels.contextSortDescending,
-                                      action: () => sortByColumn(colMenu.col, "desc"),
-                                  },
-                                  {
-                                      label: labels.sortClear,
-                                      action: () => clearSortColumn(colMenu.col),
-                                      disabled: !sort.some(
-                                          (s) => s.column === columns[colMenu.col]?.name,
-                                      ),
-                                  },
-                              ]
-                            : [],
-                        onFilterButtonClick
-                            ? [
-                                  {
-                                      label: labels.contextFilter,
-                                      action: () =>
-                                          onFilterButtonClick(colMenu.col, colMenu.anchor),
-                                  },
-                              ]
-                            : [],
-                        canEditColumns && onInsertColumn
-                            ? [
-                                  {
-                                      label: labels.contextInsertColumnLeft,
-                                      action: () => onInsertColumn(colMenu.col, "left"),
-                                  },
-                                  {
-                                      label: labels.contextInsertColumnRight,
-                                      action: () => onInsertColumn(colMenu.col, "right"),
-                                  },
-                              ]
-                            : [],
-                        [
-                            ...(canEditColumns && onDeleteColumns
-                                ? [
-                                      {
-                                          label: labels.contextDeleteColumns,
-                                          action: () => onDeleteColumns(colMenu.cols),
-                                      },
-                                  ]
-                                : []),
-                            ...(onHideColumns
-                                ? [
-                                      {
-                                          label: labels.contextHideColumns,
-                                          action: () => onHideColumns(colMenu.cols),
-                                      },
-                                  ]
-                                : []),
-                        ],
-                    ])}
+                    items={menuItemsFor(
+                        { target: "columnHeader", row: null, col: colMenu.col },
+                        columnMenuGroups(colMenu),
+                    )}
                 />
             )}
 
@@ -3615,14 +3891,16 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
                     if (!col?.sortModes?.length) return null
                     const active = activeSortMode(sortMenu.col)
                     const sorted = sort.some((s) => s.column === col.name)
-                    const items: (CtxItem | "sep")[] = col.sortModes.map((m) => ({
+                    const items: CtxItem[] = col.sortModes.map((m) => ({
+                        key: m.id,
                         label: (m.id === active ? "✓ " : "　") + m.label,
-                        action: (e) => applySortMode(sortMenu.col, m.id, e.shiftKey),
+                        onSelect: (e) => applySortMode(sortMenu.col, m.id, e.shiftKey),
                     }))
                     if (sorted)
-                        items.push("sep", {
+                        items.push("separator", {
+                            key: "sortClear",
                             label: labels.sortClear,
-                            action: () => clearSortColumn(sortMenu.col),
+                            onSelect: () => clearSortColumn(sortMenu.col),
                         })
                     return (
                         <ContextMenu
@@ -3643,17 +3921,21 @@ const VoxSheetInner = (props: VoxSheetProps, ref: React.Ref<VoxSheetHandle>): Re
 const alignToJustify = (align: "left" | "right" | "center"): string =>
     align === "right" ? "flex-end" : align === "center" ? "center" : "flex-start"
 
-type CtxItem = {
-    label: string
-    action: (e: React.MouseEvent) => void
-    disabled?: boolean
-}
+/** メニューの部品が受け取る項目。並べ替え方法のメニューは Shift を見るため、イベントも渡す。 */
+type CtxItem =
+    "separator" | (Omit<MenuAction, "onSelect"> & { onSelect: (e: React.MouseEvent) => void })
 
 /** 空のグループを除き、グループの間に区切り線を入れる。 */
-const joinMenuGroups = (groups: CtxItem[][]): (CtxItem | "sep")[] =>
+const joinMenuGroups = (groups: MenuAction[][]): MenuItem[] =>
     groups
         .filter((group) => group.length > 0)
-        .flatMap((group, i) => (i > 0 ? ["sep" as const, ...group] : group))
+        .flatMap((group, i) => (i > 0 ? ["separator" as const, ...group] : group))
+
+/** 先頭・末尾の区切り線と、続いた区切り線を除く。 */
+const trimSeparators = (items: MenuItem[]): MenuItem[] => {
+    const kept = items.filter((item, i) => item !== "separator" || items[i - 1] !== "separator")
+    return kept.filter((item, i) => item !== "separator" || (i > 0 && i < kept.length - 1))
+}
 
 const ContextMenu = ({
     x,
@@ -3663,9 +3945,9 @@ const ContextMenu = ({
 }: {
     x: number
     y: number
-    items: (CtxItem | "sep")[]
+    items: CtxItem[]
     onClose: () => void
-}): ReactElement => {
+}): ReactElement | null => {
     const ref = useRef<HTMLDivElement>(null)
     // 画面端でのはみ出しをクランプする（マウント後に実寸で補正）。
     const [pos, setPos] = useState({ x, y })
@@ -3692,6 +3974,11 @@ const ContextMenu = ({
         )
         first?.focus()
     }, [])
+    // ホストが項目を 1 つも返さなかったら、開いていない状態へ戻す。
+    const empty = items.length === 0
+    useEffect(() => {
+        if (empty) onClose()
+    }, [empty, onClose])
     const handleKeyDown = (e: React.KeyboardEvent) => {
         // グリッド本体のキー操作へ流さない（裏でセルが動き、Enter での決定も止められてしまう）。
         e.stopPropagation()
@@ -3712,6 +3999,7 @@ const ContextMenu = ({
         const next = buttons[(current + delta + buttons.length) % buttons.length]
         next?.focus()
     }
+    if (empty) return null
     return (
         <div
             ref={ref}
@@ -3721,7 +4009,7 @@ const ContextMenu = ({
             onKeyDown={handleKeyDown}
         >
             {items.map((item, i) =>
-                item === "sep" ? (
+                item === "separator" ? (
                     <div key={i} className="vox-context-separator" />
                 ) : (
                     <button
@@ -3731,11 +4019,14 @@ const ContextMenu = ({
                         role="menuitem"
                         disabled={item.disabled}
                         onClick={(e) => {
-                            item.action(e)
+                            item.onSelect(e)
                             onClose()
                         }}
                     >
-                        {item.label}
+                        <span>{item.label}</span>
+                        {item.shortcut && (
+                            <span className="vox-context-shortcut">{item.shortcut}</span>
+                        )}
                     </button>
                 ),
             )}

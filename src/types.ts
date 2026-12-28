@@ -112,8 +112,13 @@ export type FetchResult = {
 export type FetchRowsFn = (query: Query, signal: AbortSignal) => Promise<FetchResult>
 
 export type CellAddress = { row: number; col: number }
-/** 矩形選択。配列で複数レンジ（Excel 風）。 */
-export type Selection = { start: CellAddress; end: CellAddress }
+/**
+ * 選び方。rows / columns は行番号・列見出しなどで行全体・列全体を選んだもの、all は全選択。
+ * 1 列だけの表のように、範囲の大きさだけでは見分けられない場合があるため持たせている。
+ */
+export type SelectionKind = "cells" | "rows" | "columns" | "all"
+/** 矩形選択。配列で複数レンジ（Excel 風）。kind が無ければセルの範囲。 */
+export type Selection = { start: CellAddress; end: CellAddress; kind?: SelectionKind }
 export type SelectionStats = {
     count: number
     numericCount: number
@@ -132,6 +137,34 @@ export type EditAction = { edits: CellEdit[] }
 
 /** onCellKeyDown に渡す文脈。 */
 export type CellContext = { row: number; col: number; value: CellValue; column: Column }
+
+// --- 右クリックメニュー ---
+
+/** 右クリックした場所と、そのときの選択。 */
+export type MenuContext = {
+    target: "cell" | "rowHeader" | "columnHeader" | "corner"
+    /** 右クリックした行。列見出しと左上の角では null。 */
+    row: number | null
+    /** 右クリックした列。行番号と左上の角では null。 */
+    col: number | null
+    selections: Selection[]
+}
+/**
+ * メニューの項目。内蔵の項目の key は次のとおりで、変わらない。
+ * - セル・行番号: cut / copy / paste / exportCsv / insertRowAbove / insertRowBelow / deleteRows /
+ *   undo / redo
+ * - 列見出し: sortAsc / sortDesc / sortClear / filter / insertColumnLeft / insertColumnRight /
+ *   deleteColumns / hideColumns
+ */
+export type MenuAction = {
+    key: string
+    label: string
+    /** 右端に薄く出すキーの表記（例 "Ctrl+X"）。表示だけで、キー操作は付かない。 */
+    shortcut?: string
+    disabled?: boolean
+    onSelect: () => void
+}
+export type MenuItem = "separator" | MenuAction
 
 // --- アイコン ---
 
@@ -179,6 +212,8 @@ export type VoxLabels = {
     selectionTooLarge: string
     /** 貼り付けが表の外にはみ出して一部が貼れなかったときの通知文言。 */
     pasteClipped: string
+    /** 複数の範囲を選んだまま切り取ろうとしたとき（onCut を渡しているときだけ） */
+    cutMultipleRanges: string
     /** validate が false を返したとき・日付が途中までしか入っていないとき */
     invalidValue: string
     /** クリップボードに書けなかったとき */
@@ -220,7 +255,10 @@ export type VoxSheetHandle = {
     scrollToCell: (row: number, col: number) => void
     focusCell: (row: number, col: number) => void
     getSelection: () => Selection[]
-    /** 選択を置き換える。いまのセルが新しい範囲の外なら、最後の範囲の起点へ移る。 */
+    /**
+     * 選択を置き換える。いまのセルが新しい範囲の外なら、最後の範囲の起点へ移る。
+     * columns の変更と同時に呼んだときは、変更後の列の位置として扱う。
+     */
     setSelection: (sel: Selection[]) => void
     /** いまのセル（入力やキー操作の対象）。無ければ null。 */
     getActiveCell: () => CellAddress | null
@@ -232,6 +270,15 @@ export type VoxSheetHandle = {
     /** fetchRows が ids で返した行 ID。まだ取得していない行や表の外は undefined。 */
     getRowId: (row: number) => RowId | undefined
     startEdit: (row: number, col: number) => void
+    /** 列名の編集を始める。onColumnRename が無ければ何もしない。 */
+    startHeaderEdit: (col: number) => void
+    /** セルか列名を編集しているか、日本語入力の変換中なら true。 */
+    isEditing: () => boolean
+    /**
+     * 編集中の値を確定する。validate に却下されたときと、セルの上での変換中は false。
+     * 編集していなければ true。
+     */
+    commitEdit: () => boolean
     /** 未コミット編集の取り出し */
     getLocalEdits: () => CellEdit[]
     /** コミット後にローカル編集と Undo/Redo をクリア */
@@ -300,6 +347,8 @@ export type VoxSheetProps = {
     searchHighlights?: CellAddress[]
     /** 現在ヒット。変化でスクロールする。 */
     currentSearchHit?: CellAddress | null
+    /** 切り取り中の範囲（controlled）。点線の枠で囲む。onCut と組み合わせて使う。 */
+    cutRange?: Selection | null
 
     // --- 状態 UI・拡張 ---
     renderLoading?: () => ReactNode
@@ -307,6 +356,11 @@ export type VoxSheetProps = {
     labels?: Partial<VoxLabels>
     icons?: Icons
     platform?: PlatformAdapter
+    /**
+     * 右クリックメニューの項目を変える。defaults は内蔵の項目で、返した配列をそのまま表示する。
+     * 空の配列なら何も出さない。メニューを開いている間は、描画のたびに呼ばれる。
+     */
+    contextMenuItems?: (ctx: MenuContext, defaults: MenuItem[]) => MenuItem[]
 
     // --- イベント（層3） ---
     /** none→asc→desc をグリッドがトグルし通知。未指定でソートボタン非表示。 */
@@ -329,6 +383,26 @@ export type VoxSheetProps = {
     onZoomChange?: (zoom: number) => void
     /** 列のドラッグ並べ替え。未指定でヘッダのドラッグ無効（列順はホストが controlled で反映）。 */
     onColumnReorder?: (from: number, to: number) => void
+    /**
+     * 列見出しのドラッグでの移動。選択中の続いた列はまとめて動く。from から count 列を、
+     * 移動前の数え方で gap 番目の列の手前へ（0 = 左端、columns.length = 右端）。
+     * 渡すと onColumnReorder より優先。readOnly では無いものとして扱う。
+     */
+    onColumnsMove?: (from: number, count: number, gap: number) => void
+    /** 選択中の行番号のドラッグでの移動。引数は onColumnsMove と同じ。readOnly では無効。 */
+    onRowsMove?: (from: number, count: number, gap: number) => void
+    /**
+     * 選択枠のドラッグでの移動。from の左上が to に来る。copy は離したときに Ctrl（Mac は Cmd）を
+     * 押していれば true。値を動かすのはホスト。readOnly では無効。
+     */
+    onRangeMove?: (from: Selection, to: CellAddress, copy: boolean) => void
+    /**
+     * 切り取りの要求（Ctrl+X / メニュー）。渡すと、グリッドはコピーも消去もしない。
+     * ホストがコピーし、cutRange で印を付け、貼り付けたときに元を消す。
+     */
+    onCut?: (range: Selection) => void
+    /** cutRange があるときの Esc。編集中とメニュー表示中は呼ばない。 */
+    onCutCancel?: () => void
     /** ローカル編集の都度。 */
     onCellChange?: (edit: CellEdit) => void
     /** 未コミット変更の有無。 */

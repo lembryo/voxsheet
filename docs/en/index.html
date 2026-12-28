@@ -57,7 +57,7 @@
             "description": "A React spreadsheet / data grid component that renders millions of rows smoothly with virtual scrolling. Excel-like selection, editing, autofill, copy & paste, and column resizing, with host-controlled sort, filter, and search.",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Web",
-            "softwareVersion": "1.4.0",
+            "softwareVersion": "1.5.0",
             "programmingLanguage": "TypeScript",
             "url": "https://lembryo.github.io/voxsheet/",
             "downloadUrl": "https://www.npmjs.com/package/@lembryo/voxsheet",
@@ -86,7 +86,7 @@
     <a class="brand" href="./">
         <span class="logo">V</span>
         <span>voxsheet</span>
-        <span class="ver">v1.4.0</span>
+        <span class="ver">v1.5.0</span>
     </a>
     <span class="spacer"></span>
     <div class="lang-switch">
@@ -156,7 +156,10 @@
                     <li><a href="#frozen-rows">Row freezing</a></li>
                     <li><a href="#frozen-columns">Column freezing</a></li>
                     <li><a href="#reorder">Column reordering</a></li>
+                    <li><a href="#move">Moving rows and ranges</a></li>
+                    <li><a href="#deferred-cut">Cut that waits for the paste</a></li>
                     <li><a href="#column-menu">Column header menu</a></li>
+                    <li><a href="#custom-menu">Custom menu items</a></li>
                     <li><a href="#zoom">Zoom</a></li>
                     <li><a href="#name-box">Name box &amp; formula bar</a></li>
                 </ul>
@@ -833,6 +836,13 @@ export function App() {
                             <td class="ptype">CellAddress | null</td>
                             <td>Current hit; scrolled into view, both ways, when it changes.</td>
                         </tr>
+                        <tr>
+                            <td><span class="pname">cutRange</span><span class="opt">optional</span></td>
+                            <td class="ptype">Selection | null</td>
+                            <td>Range of a pending cut (host-controlled), drawn with a dashed outline. See
+                                <a href="#deferred-cut">Cut that waits for the paste</a>. Since 1.5.0.
+                            </td>
+                        </tr>
                         </tbody>
                     </table>
                 </div>
@@ -864,6 +874,13 @@ export function App() {
                             <td><span class="pname">labels</span><span class="opt">optional</span></td>
                             <td class="ptype">Partial&lt;VoxLabels&gt;</td>
                             <td>Override built-in UI strings (i18n).</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">contextMenuItems</span><span class="opt">optional</span></td>
+                            <td class="ptype">(ctx: MenuContext, defaults: MenuItem[]) =&gt; MenuItem[]</td>
+                            <td>Change the items of the right-click menus. See <a href="#custom-menu">Custom menu
+                                items</a>. Since 1.5.0.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">icons</span><span class="opt">optional</span></td>
@@ -932,6 +949,43 @@ export function App() {
                             <td>Column dragged by its header name (a line shows where it will land; Esc cancels).
                                 Omitting disables dragging. Reflect the move by reordering <code>columns</code>
                                 (host-controlled).
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onColumnsMove</span></td>
+                            <td class="ptype">(from: number, count: number, gap: number) =&gt; void</td>
+                            <td>Also a column move, but adjacent selected columns move together. Takes priority over
+                                <code>onColumnReorder</code>. Off in <code>readOnly</code>. See
+                                <a href="#reorder">Column reordering</a>. Since 1.5.0.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onRowsMove</span></td>
+                            <td class="ptype">(from: number, count: number, gap: number) =&gt; void</td>
+                            <td>Selected row numbers dragged. Off in <code>readOnly</code>. See
+                                <a href="#move">Moving rows and ranges</a>. Since 1.5.0.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onRangeMove</span></td>
+                            <td class="ptype">(from: Selection, to: CellAddress, copy: boolean) =&gt; void</td>
+                            <td>Selection outline dragged. <code>to</code> is where the top-left cell lands;
+                                <code>copy</code> is <code>true</code> when <kbd>Ctrl</kbd> is held on release. Off in
+                                <code>readOnly</code>. Since 1.5.0.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onCut</span></td>
+                            <td class="ptype">(range: Selection) =&gt; void</td>
+                            <td>Cut request (<kbd>Ctrl</kbd>+<kbd>X</kbd> or the menu). When given, the grid neither copies
+                                nor clears. See <a href="#deferred-cut">Cut that waits for the paste</a>. Since 1.5.0.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">onCutCancel</span></td>
+                            <td class="ptype">() =&gt; void</td>
+                            <td><kbd>Esc</kbd> while <code>cutRange</code> is set. Not called while editing or while a menu
+                                is open. Since 1.5.0.
                             </td>
                         </tr>
                         <tr>
@@ -1190,8 +1244,12 @@ async function save() {
                     cell stays where the selection started. Read it with <code>onActiveCellChange</code> or
                     <code>getActiveCell()</code>. Rows that disappear after filtering, and columns that are hidden or
                     deleted, are dropped from the selection.</p>
+                <p>Selecting whole rows or columns, for example from the row numbers or column headers, adds
+                    <code>kind: "rows"</code> or <code>"columns"</code> to the selection; selecting everything adds
+                    <code>"all"</code>. Without <code>kind</code> it is a range of cells. Since 1.5.0.</p>
                 <pre data-lang="ts"><code>type CellAddress = { row: number; col: number }
-type Selection = { start: CellAddress; end: CellAddress }
+type SelectionKind = "cells" | "rows" | "columns" | "all"
+type Selection = { start: CellAddress; end: CellAddress; kind?: SelectionKind }
 type SelectionStats = {
     count: number
     numericCount: number
@@ -1445,6 +1503,52 @@ type SelectionStats = {
         return next
     })
 }}</code></pre>
+                <p>With <code>onColumnsMove</code> (since 1.5.0), adjacent selected columns move together. A column that is
+                    not selected moves alone. <code>gap</code> is where they land, counted <strong>before</strong> the move:
+                    <code>0</code> is the left end, <code>columns.length</code> the right end. In <code>readOnly</code>,
+                    <code>onColumnReorder</code> is used instead.</p>
+                <pre data-lang="tsx"><code>onColumnsMove={(from, count, gap) =&gt; {
+    setColumns((cols) =&gt; {
+        const next = [...cols]
+        const moved = next.splice(from, count)
+        next.splice(gap &gt; from ? gap - count : gap, 0, ...moved)
+        return next
+    })
+}}</code></pre>
+            </section>
+
+            <section id="move">
+                <h2>Moving rows and ranges</h2>
+                <p>Since 1.5.0. The grid shows where the drop will land and reports it; you move the data. <kbd>Esc</kbd>
+                    cancels, and a drop in the same place is not reported.</p>
+                <ul class="bullets">
+                    <li><strong>Rows</strong>: <code>onRowsMove(from, count, gap)</code>. Drag row numbers that are already
+                        selected. Dragging other row numbers still selects a range. The arguments work like those of
+                        <code>onColumnsMove</code>.
+                    </li>
+                    <li><strong>Ranges</strong>: <code>onRangeMove(from, to, copy)</code>. Drag the border of the selection;
+                        its top-left cell lands on <code>to</code>. <code>copy</code> is <code>true</code> when
+                        <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac) is held on release. It needs a single range.
+                    </li>
+                </ul>
+            </section>
+
+            <section id="deferred-cut">
+                <h2>Cut that waits for the paste</h2>
+                <p>By default a cut clears the cells as soon as the copy succeeded. To clear them on paste, as Excel does,
+                    pass <code>onCut</code> (since 1.5.0). The grid then only reports the range.</p>
+                <ul class="bullets">
+                    <li>In <code>onCut(range)</code>, copy the values and put <code>range</code> in <code>cutRange</code>. A
+                        dashed outline appears.
+                    </li>
+                    <li>On paste, write the values, clear the source and set <code>cutRange</code> to <code>null</code>. Take
+                        over <kbd>Ctrl</kbd>+<kbd>V</kbd> with <code>onCellKeyDown</code> and <code>preventDefault()</code>,
+                        and the menu item with <code>contextMenuItems</code>.
+                    </li>
+                    <li>In <code>onCutCancel()</code>, set <code>cutRange</code> to <code>null</code>.</li>
+                </ul>
+                <p>When several ranges are selected, <code>onCut</code> is not called and
+                    <code>labels.cutMultipleRanges</code> is shown.</p>
             </section>
 
             <section id="column-menu">
@@ -1491,6 +1595,34 @@ type SelectionStats = {
                 <pre data-lang="tsx"><code>onHideColumns={(hidden) =&gt; {
     setColumns((cols) =&gt; cols.filter((_, i) =&gt; !hidden.includes(i)))
 }}</code></pre>
+            </section>
+
+            <section id="custom-menu">
+                <h2>Custom menu items</h2>
+                <p><code>contextMenuItems</code> (since 1.5.0) receives the built-in items and returns what to show. You can
+                    add, remove, reorder, disable or replace items. An empty array shows no menu.</p>
+                <pre data-lang="tsx"><code>contextMenuItems={(ctx, defaults) =&gt; [
+    ...defaults.filter((item) =&gt; item === "separator" || item.key !== "exportCsv"),
+    "separator",
+    { key: "history", label: "Show history", onSelect: () =&gt; showHistory(ctx.row) },
+]}</code></pre>
+                <ul class="bullets">
+                    <li><code>ctx.target</code> is <code>"cell"</code>, <code>"rowHeader"</code>,
+                        <code>"columnHeader"</code> or <code>"corner"</code> (top-left).
+                    </li>
+                    <li>Keys for cells and row numbers: <code>cut</code> <code>copy</code> <code>paste</code>
+                        <code>exportCsv</code> <code>insertRowAbove</code> <code>insertRowBelow</code>
+                        <code>deleteRows</code> <code>undo</code> <code>redo</code>
+                    </li>
+                    <li>Keys for column headers: <code>sortAsc</code> <code>sortDesc</code> <code>sortClear</code>
+                        <code>filter</code> <code>insertColumnLeft</code> <code>insertColumnRight</code>
+                        <code>deleteColumns</code> <code>hideColumns</code>
+                    </li>
+                    <li><code>shortcut</code> is only shown. Handle the key in <code>onCellKeyDown</code>.</li>
+                    <li>It is called in <code>readOnly</code> too, and on every render while the menu is open. Do slow work in
+                        <code>onSelect</code>.
+                    </li>
+                </ul>
             </section>
 
             <section id="zoom">
@@ -1567,7 +1699,8 @@ const refresh = () =&gt; {
                         <tr>
                             <td><span class="pname">setSelection(sel)</span></td>
                             <td>Set the selection. If the active cell would be left outside the last range, it moves to the
-                                start of that range.
+                                start of that range. When called together with a change of <code>columns</code>, pass the
+                                new positions.
                             </td>
                         </tr>
                         <tr>
@@ -1589,6 +1722,21 @@ const refresh = () =&gt; {
                         <tr>
                             <td><span class="pname">startEdit(row, col)</span></td>
                             <td>Begin editing the given cell (no-op on non-editable cells or in <code>readOnly</code>).
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">startHeaderEdit(col)</span></td>
+                            <td>Begin renaming the column (no-op without <code>onColumnRename</code>). Since 1.5.0.</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">isEditing()</span></td>
+                            <td><code>true</code> while a cell or header is being edited or an IME is composing. Since 1.5.0.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">commitEdit()</span></td>
+                            <td>Commit the open editor. <code>false</code> if the value was rejected or an IME is composing on a
+                                cell; <code>true</code> if nothing was being edited. Since 1.5.0.
                             </td>
                         </tr>
                         <tr>
@@ -1752,7 +1900,8 @@ type FilterOperator =
 type FilterSpec = { column: string; operator: FilterOperator; value?: CellValue }
 
 type CellAddress = { row: number; col: number }
-type Selection = { start: CellAddress; end: CellAddress }
+type SelectionKind = "cells" | "rows" | "columns" | "all"
+type Selection = { start: CellAddress; end: CellAddress; kind?: SelectionKind }
 type SelectionStats = {
     count: number; numericCount: number
     sum: number | null; average: number | null
@@ -1762,6 +1911,19 @@ type SelectionStats = {
 type CellEdit = { row: number; col: number; oldValue: CellValue; newValue: CellValue }
 type CellContext = { row: number; col: number; value: CellValue; column: Column }
 type EditAction = { edits: CellEdit[] }   // one undo step (paste / autofill / cut)
+
+// Right-click menu
+type MenuContext = {
+    target: "cell" | "rowHeader" | "columnHeader" | "corner"
+    row: number | null; col: number | null
+    selections: Selection[]
+}
+type MenuAction = {
+    key: string; label: string
+    shortcut?: string; disabled?: boolean
+    onSelect: () =&gt; void
+}
+type MenuItem = "separator" | MenuAction
 
 // Built-in UI strings
 type VoxLabels = {
@@ -1782,6 +1944,7 @@ type VoxLabels = {
     preparingCopy: string; selectionTooLarge: string
     pasteClipped: string; invalidValue: string
     copyFailed: string; changedWhileWaiting: string
+    cutMultipleRanges: string
 }
 
 // Icons
@@ -1855,7 +2018,7 @@ columnLetters(26)  // "AA"</code></pre>
                             moderate for very wide tables.
                         </li>
                         <li>RTL layout (the <code>dir</code> prop) is planned.</li>
-                        <li>Custom cell renderers, custom editors, and custom menu items — cells show formatted text only.
+                        <li>Custom cell renderers and custom editors — cells show formatted text only.
                         </li>
                         <li>Touch — scrolling works, but selecting and filling assume a mouse.</li>
                         <li>The boolean editor options are English-only (see <a href="#i18n">i18n</a>).</li>

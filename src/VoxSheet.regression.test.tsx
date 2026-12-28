@@ -434,7 +434,7 @@ describe("keyboard", () => {
         const { ref } = await setup(numbered(2, 2))
         key("A", { ctrlKey: true })
         expect(ref.current.getSelection()).toEqual([
-            { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+            { start: { row: 0, col: 0 }, end: { row: 1, col: 1 }, kind: "all" },
         ])
     })
 
