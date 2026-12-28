@@ -132,6 +132,25 @@ describe("default clipboard without navigator.clipboard", () => {
     })
 })
 
+describe("default clipboard when the browser refuses", () => {
+    const { writeText } = resolvePlatform()
+    const denied = new Error("denied")
+
+    afterEach(() => {
+        Reflect.deleteProperty(navigator, "clipboard")
+        Reflect.deleteProperty(document, "execCommand")
+    })
+
+    it("tries the copy command, and fails with the original reason", async () => {
+        const clipboard = { writeText: vi.fn().mockRejectedValue(denied) }
+        Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true })
+        await expect(writeText("x")).rejects.toBe(denied)
+        document.execCommand = vi.fn(() => true)
+        await writeText("x")
+        expect(document.execCommand).toHaveBeenCalledWith("copy")
+    })
+})
+
 describe("accessibility of the built-in toast and dialog", () => {
     const { notify, confirm } = resolvePlatform()
 

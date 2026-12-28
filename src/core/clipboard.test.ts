@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildCsv, buildTsv, parseTsv } from "./clipboard"
+import { buildCsv, buildTsv, canJoinRects, parseTsv } from "./clipboard"
 import type { Rect } from "./range"
 
 /** (r, c) → 行番号と列番号をつなげた文字列（例: 1 行 2 列 → "12"）を返すだけのセル値。 */
@@ -67,6 +67,18 @@ describe("buildTsv / buildCsv", () => {
 
     it("returns an empty string for no ranges", () => {
         expect(buildTsv([], coord)).toBe("")
+    })
+
+    it("adds a row of names in the same order as the columns", () => {
+        const csv = buildCsv([rect(0, 1, 2, 2), rect(0, 1, 0, 0)], coord, (c) => `N,${c}`)
+        expect(csv).toBe('"N,0","N,2"\n00,02\n10,12')
+    })
+
+    it("tells whether ranges can be joined into one table", () => {
+        expect(canJoinRects([rect(0, 1, 0, 1)])).toBe(true)
+        expect(canJoinRects([rect(0, 1, 0, 0), rect(0, 1, 3, 3)])).toBe(true)
+        expect(canJoinRects([rect(0, 0, 0, 1), rect(4, 5, 0, 1)])).toBe(true)
+        expect(canJoinRects([rect(0, 0, 0, 0), rect(2, 2, 2, 2)])).toBe(false)
     })
 })
 

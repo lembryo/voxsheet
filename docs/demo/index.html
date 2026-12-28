@@ -55,17 +55,29 @@
     </script>
 
     <style>
+        /* 色は light-dark(明, 暗) で書く。どちらを使うかは color-scheme だけで決まり、「自動」は OS の設定に従う。
+           入力欄やスクロールバーなど、ブラウザが描く部品の色も一緒に切り替わる。 */
         :root {
+            color-scheme: light dark;
             --accent: #06c755;
-            --accent-dark: #05a648;
-            --accent-soft: #e8f8ef;
-            --text: #1f2d3d;
-            --text-muted: #6b7785;
-            --border: #e6e9ed;
-            --bg-soft: #fafbfc;
+            --accent-dark: light-dark(#05a648, #3ddc84);
+            --accent-soft: light-dark(#e8f8ef, #12291c);
+            --text: light-dark(#1f2d3d, #e6edf3);
+            --text-muted: light-dark(#6b7785, #9aa7b3);
+            --border: light-dark(#e6e9ed, #30363d);
+            --bg: light-dark(#fff, #0d1117);
+            --bg-soft: light-dark(#fafbfc, #161b22);
             --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN",
             "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
             --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        :root[data-theme="light"] {
+            color-scheme: light;
+        }
+
+        :root[data-theme="dark"] {
+            color-scheme: dark;
         }
 
         * {
@@ -80,6 +92,7 @@
         body {
             font-family: var(--font-sans);
             color: var(--text);
+            background: var(--bg);
             font-size: 14px;
         }
 
@@ -154,7 +167,8 @@
             padding: 5px 8px;
             border: 1px solid var(--border);
             border-radius: 6px;
-            background: #fff;
+            background: var(--bg);
+            color: inherit;
         }
 
         .demo-search {
@@ -170,7 +184,7 @@
 
         .lang-switch {
             display: inline-flex;
-            border: 1px solid #d3d9df;
+            border: 1px solid var(--border);
             border-radius: 6px;
             overflow: hidden;
         }
@@ -180,7 +194,8 @@
             font-weight: 600;
             color: var(--text-muted);
             padding: 5px 10px;
-            background: #fff;
+            white-space: nowrap;
+            background: var(--bg);
             text-decoration: none;
         }
 
@@ -200,7 +215,7 @@
             padding: 5px 12px;
             border: 1px solid var(--border);
             border-radius: 6px;
-            background: #fff;
+            background: var(--bg);
             color: var(--text);
         }
 
@@ -208,7 +223,8 @@
             background: var(--bg-soft);
         }
 
-        .demo-btn--primary {
+        .demo-btn--primary,
+        .demo-btn--primary:hover {
             background: var(--accent);
             border-color: var(--accent);
             color: #fff;
@@ -308,7 +324,7 @@
             position: fixed;
             z-index: 50;
             width: 240px;
-            background: #fff;
+            background: var(--bg);
             border: 1px solid var(--border);
             border-radius: 8px;
             box-shadow: 0 6px 24px rgba(15, 25, 35, 0.18);
@@ -327,6 +343,8 @@
             margin-bottom: 8px;
             border: 1px solid var(--border);
             border-radius: 6px;
+            background: var(--bg);
+            color: inherit;
         }
 
         .demo-pop-actions {
@@ -741,7 +759,8 @@
         number: ['=', '!=', '>', '>=', '<', '<=', 'isNull', 'notNull'],
         date: ['=', '!=', '>', '>=', '<', '<=', 'isNull', 'notNull'],
         string: ['contains', 'startsWith', 'endsWith', '=', '!=', 'isNull', 'notNull'],
-        boolean: ['=', 'isNull', 'notNull'],
+        boolean: ['=', '!=', 'isNull', 'notNull'],
+        select: ['=', '!=', 'isNull', 'notNull'],
     };
     const NO_VALUE_OPS = new Set(['isNull', 'notNull']);
 
@@ -754,6 +773,22 @@
             filtered: '（絞り込み適用中）',
             back: '← ドキュメントへ戻る',
             searchPh: '検索（全テキスト列）',
+            gridLabel: '社員データの表',
+            searchLabel: '検索',
+            themeLabel: 'テーマ',
+            densLabel: '密度',
+            frozenColLabel: '固定列',
+            discard: (action) => '未保存の編集があります。' + action + 'と編集内容は破棄されます。続行しますか？',
+            actSearch: '検索する',
+            actSearchClear: '検索をやめる',
+            actSort: '並べ替える',
+            actSortClear: '並べ替えを外す',
+            actFilter: '絞り込む',
+            actFilterClear: '絞り込みを外す',
+            actReset: '条件をリセットする',
+            actMove: '列を移動する',
+            actPin: 'ヘッダ行を固定する',
+            actUnpin: 'ヘッダ行の固定をやめる',
             themeAuto: 'テーマ: 自動',
             themeLight: 'ライト',
             themeDark: 'ダーク',
@@ -794,6 +829,7 @@
             saved: (n) => n + ' 件のセルを保存しました（ブラウザ内）',
             rowsCols: (r, c) => r.toLocaleString() + ' 行 × ' + c + ' 列',
             filterTitle: (name) => '「' + name + '」を絞り込み',
+            condition: '条件',
             valuePh: '値',
             clear: 'クリア',
             close: '閉じる',
@@ -804,6 +840,22 @@
             filtered: '(filtered)',
             back: '← Back to docs',
             searchPh: 'Search (all text columns)',
+            gridLabel: 'Employee data',
+            searchLabel: 'Search',
+            themeLabel: 'Theme',
+            densLabel: 'Density',
+            frozenColLabel: 'Frozen columns',
+            discard: (action) => 'You have unsaved edits. ' + action + ' will discard them. Continue?',
+            actSearch: 'Searching',
+            actSearchClear: 'Clearing the search',
+            actSort: 'Sorting',
+            actSortClear: 'Clearing the sort',
+            actFilter: 'Filtering',
+            actFilterClear: 'Clearing the filter',
+            actReset: 'Resetting the conditions',
+            actMove: 'Moving a column',
+            actPin: 'Pinning the header row',
+            actUnpin: 'Unpinning the header row',
             themeAuto: 'Theme: Auto',
             themeLight: 'Light',
             themeDark: 'Dark',
@@ -844,12 +896,55 @@
             saved: (n) => n + ' cells saved (in-browser)',
             rowsCols: (r, c) => r.toLocaleString() + ' rows × ' + c + ' cols',
             filterTitle: (name) => 'Filter “' + name + '”',
+            condition: 'Condition',
             valuePh: 'Value',
             clear: 'Clear',
             close: 'Close',
             apply: 'Apply',
         },
     };
+    // グリッドの内蔵文言は英語が既定なので、日本語のときだけ渡す。
+    const VOX_LABELS_JA = {
+        loading: '読み込み中…',
+        empty: 'データがありません',
+        error: '行を読み込めませんでした',
+        retry: '再試行',
+        contextCut: '切り取り',
+        contextCopy: 'コピー',
+        contextPaste: '貼り付け',
+        contextInsertRowAbove: '上に行を挿入',
+        contextInsertRowBelow: '下に行を挿入',
+        contextDeleteRows: '行を削除',
+        contextExportCsv: '選択範囲を CSV で書き出す',
+        contextInsertColumnLeft: '左に列を挿入',
+        contextInsertColumnRight: '右に列を挿入',
+        contextDeleteColumns: '列を削除',
+        contextHideColumns: '列を隠す',
+        contextSortAscending: '昇順に並べ替え',
+        contextSortDescending: '降順に並べ替え',
+        contextFilter: 'フィルタ…',
+        filterButton: 'フィルタ',
+        sortButton: '並べ替え',
+        addColumn: '列を追加',
+        contextUndo: '元に戻す',
+        contextRedo: 'やり直す',
+        sortOptions: '並べ替えの方式',
+        sortClear: '並べ替えを解除',
+        confirmLargeCopyTitle: '広い範囲のコピー',
+        confirmLargeCopyMessage: '選択範囲が広いため、時間がかかることがあります。続行しますか？',
+        confirmOk: 'OK',
+        confirmCancel: 'キャンセル',
+        preparingCopy: 'データを準備しています…',
+        selectionTooLarge: '選択範囲が広すぎるため、この操作はできません',
+        pasteClipped: '表に収まらないセルは貼り付けませんでした',
+        cutMultipleRanges: '離れた範囲をまとめて切り取ることはできません',
+        invalidValue: '正しくない値です',
+        copyFailed: 'クリップボードにコピーできませんでした',
+        pasteFailed: '貼り付けできませんでした',
+        exportFailed: 'ファイルを保存できませんでした',
+        changedWhileWaiting: '待っている間に行の並びが変わったため、中止しました',
+    };
+    const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const initialLang = (() => {
         try {
             const s = localStorage.getItem('voxsheet-lang');
@@ -862,44 +957,100 @@
     // =====================================================================
     // フィルタポップオーバー
     // =====================================================================
-    const FilterPopover = ({ column, anchor, current, onApply, onClose, t }) => {
+    const FilterPopover = ({ column, anchor, current, onApply, onClose, returnFocus, t }) => {
+        const ref = useRef(null);
         const ops = OPERATORS_BY_TYPE[column.type] || OPERATORS_BY_TYPE.string;
         const [operator, setOperator] = useState(current?.operator ?? ops[0]);
-        const [value, setValue] = useState(current?.value != null ? String(current.value) : '');
+        // boolean / select は最初の候補を既定にする。空のままだと、画面では選ばれて見えるのに値が無い。
+        const options = column.type === 'boolean'
+            ? ['true', 'false']
+            : column.type === 'select' ? column.options.map((o) => String(o.value)) : null;
+        const [value, setValue] = useState(current?.value != null ? String(current.value) : options?.[0] ?? '');
         const needsValue = !NO_VALUE_OPS.has(operator);
+        // 画面の端からはみ出さない位置へ、実寸を測ってからずらす。
+        const [pos, setPos] = useState({ left: anchor.left, top: anchor.bottom + 4 });
+        useEffect(() => {
+            const rect = ref.current.getBoundingClientRect();
+            setPos({
+                left: Math.max(4, Math.min(anchor.left, window.innerWidth - rect.width - 4)),
+                top: Math.max(4, Math.min(anchor.bottom + 4, window.innerHeight - rect.height - 4)),
+            });
+        }, [anchor]);
+
+        // 開いたらすぐ値を打てるようにする。値を打つ欄が無ければ、一番上の「条件」に合わせる。
+        useEffect(() => {
+            (ref.current.querySelector('input') ?? ref.current.querySelector('select')).focus();
+            return () => {
+                // 外側の入力欄などを押して閉じたときは、その先のフォーカスを奪わない。
+                setTimeout(() => {
+                    if (!document.activeElement || document.activeElement === document.body) returnFocus();
+                });
+            };
+        }, []);
+
+        useEffect(() => {
+            const onDown = (e) => {
+                if (!ref.current.contains(e.target)) onClose();
+            };
+            const onKey = (e) => {
+                // 変換中の Esc は変換の取り消しなので閉じない。
+                if (e.key === 'Escape' && !e.isComposing) onClose();
+            };
+            // グリッドのヘッダのボタンは mousedown の伝播を止めるので、capture で先に受け取る。
+            document.addEventListener('mousedown', onDown, true);
+            document.addEventListener('keydown', onKey);
+            return () => {
+                document.removeEventListener('mousedown', onDown, true);
+                document.removeEventListener('keydown', onKey);
+            };
+        }, [onClose]);
 
         const apply = () => {
-            let v = needsValue ? value : undefined;
-            if (needsValue && column.type === 'number') v = Number(value);
-            if (needsValue && column.type === 'boolean') v = value === 'true';
+            if (!needsValue) {
+                onApply({ column: column.name, operator });
+                return;
+            }
+            // 空のまま適用したら条件を外す（Number('') は 0 なので、そのままでは「= 0」になる）。
+            if (value === '') {
+                onApply(null);
+                return;
+            }
+            let v = value;
+            if (column.type === 'number') v = Number(value);
+            else if (column.type === 'boolean') v = value === 'true';
             onApply({ column: column.name, operator, value: v });
         };
 
-        const style = { left: Math.min(anchor.left, window.innerWidth - 260) + 'px', top: anchor.bottom + 4 + 'px' };
         return html`
-            <div className="demo-pop" style=${style}>
+            <div ref=${ref} className="demo-pop" role="dialog" aria-label=${t.filterTitle(column.name)}
+                 style=${{ left: pos.left + 'px', top: pos.top + 'px' }}>
                 <h4>${t.filterTitle(column.name)}</h4>
-                <select value=${operator} onChange=${(e) => setOperator(e.target.value)}>
+                <select aria-label=${t.condition} value=${operator} onChange=${(e) => setOperator(e.target.value)}>
                     ${ops.map((op) => html`
                         <option key=${op} value=${op}>${op}</option>`)}
                 </select>
                 ${needsValue
-            ? column.type === 'boolean'
-                ? html`<select value=${value} onChange=${(e) => setValue(e.target.value)}>
-                            <option value="true">true</option>
-                            <option value="false">false</option>
+            ? options
+                ? html`<select aria-label=${t.valuePh} value=${value} onChange=${(e) => setValue(e.target.value)}>
+                            ${options.map((o) => html`
+                                <option key=${o} value=${o}>${o}</option>`)}
                         </select>`
                 : html`<input
-                            type=${column.type === 'number' ? 'number' : 'text'}
+                            type=${column.type === 'number' || column.type === 'date' ? column.type : 'text'}
+                            aria-label=${t.valuePh}
                             value=${value}
                             placeholder=${t.valuePh}
                             onChange=${(e) => setValue(e.target.value)}
+                            onKeyDown=${(e) => {
+                    // 変換を確定する Enter では適用しない。
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) apply();
+                }}
                         />`
             : null}
                 <div className="demo-pop-actions">
-                    <button className="demo-btn" onClick=${() => onApply(null)}>${t.clear}</button>
-                    <button className="demo-btn" onClick=${onClose}>${t.close}</button>
-                    <button className="demo-btn demo-btn--primary" onClick=${apply}>${t.apply}</button>
+                    <button type="button" className="demo-btn" onClick=${() => onApply(null)}>${t.clear}</button>
+                    <button type="button" className="demo-btn" onClick=${onClose}>${t.close}</button>
+                    <button type="button" className="demo-btn demo-btn--primary" onClick=${apply}>${t.apply}</button>
                 </div>
             </div>`;
     };
@@ -932,8 +1083,16 @@
         }, [t, colOrder]);
         const [sort, setSort] = useState([]);
         const [filters, setFilters] = useState([]);
+        // 検索は入力値（searchInput）と、グリッドへ渡す確定値（search）を分ける。
+        // 1 文字ごとに全件を調べ直さず、入力が落ち着いてから反映するため。
+        const [searchInput, setSearchInput] = useState('');
+        const [composing, setComposing] = useState(false);
         const [search, setSearch] = useState('');
         const [theme, setTheme] = useState('system');
+        // ヘッダなど、グリッドの外側の配色も切り替える。
+        useEffect(() => {
+            document.documentElement.dataset.theme = theme;
+        }, [theme]);
         const [density, setDensity] = useState('normal');
         const [frozenColumns, setFrozenColumns] = useState(0);
         // ヘッダ行固定: 1 行目(id=1)を並べ替え/フィルタから除外して先頭に固定表示する。
@@ -945,8 +1104,48 @@
         const [lastQuery, setLastQuery] = useState(null);
         const [stats, setStats] = useState(null);
         const [dirty, setDirty] = useState(false);
+        // 破棄の直後に続けて確認する場面（検索の反映待ちなど）でも最新の値を見られるよう、ref にも持つ。
+        const dirtyRef = useRef(false);
+        const handleDirtyChange = useCallback((next) => {
+            dirtyRef.current = next;
+            setDirty(next);
+        }, []);
         const [message, setMessage] = useState(null);
         const [pop, setPop] = useState(null);
+
+        // 未保存の編集がある間だけ、ページを閉じる・再読み込みする前にブラウザの警告を出す。
+        useEffect(() => {
+            if (!dirty) return;
+            const warn = (e) => e.preventDefault();
+            window.addEventListener('beforeunload', warn);
+            return () => window.removeEventListener('beforeunload', warn);
+        }, [dirty]);
+
+        // 条件や列の並びが変わると、グリッドは未保存の編集を捨てる。その前に確認する。実際に変わるときだけ呼ぶ。
+        const confirmDiscard = useCallback(
+            (action) => !dirtyRef.current || window.confirm(t.discard(action)),
+            [t],
+        );
+
+        // 検索は 300ms 待ってから反映する。日本語の変換中は、確定するまで待つ。
+        const searchRef = useRef(search);
+        useEffect(() => {
+            searchRef.current = search;
+        }, [search]);
+        useEffect(() => {
+            if (composing) return;
+            const timer = setTimeout(() => {
+                // 前後の空白は検索で無視するので、空白だけの違いは変更とみなさない。
+                const next = searchInput.trim();
+                if (searchRef.current === next) return;
+                if (!confirmDiscard(next ? t.actSearch : t.actSearchClear)) {
+                    setSearchInput(searchRef.current);
+                    return;
+                }
+                setSearch(next);
+            }, 300);
+            return () => clearTimeout(timer);
+        }, [searchInput, composing, confirmDiscard, t]);
 
         // 表示行 index → 行 ID の対応は条件ごとに違う。条件が変わったら古い対応を捨てる
         //（残すと、並べ替え後の保存で別のレコードへ書き込んでしまう）。
@@ -987,13 +1186,14 @@
 
         // 列のドラッグ並べ替え（controlled: 列順の state をホストが更新）
         const handleColumnReorder = useCallback((from, to) => {
+            if (!confirmDiscard(t.actMove)) return;
             setColOrder((prev) => {
                 const next = [...prev];
                 const [moved] = next.splice(from, 1);
                 if (moved !== undefined) next.splice(to, 0, moved);
                 return next;
             });
-        }, []);
+        }, [confirmDiscard, t]);
 
         const handleSave = useCallback(() => {
             const sheet = sheetRef.current;
@@ -1017,24 +1217,46 @@
                 .map((e) => ({ id: idMapRef.current.get(e.row), column: columns[e.col]?.name, value: e.newValue }))
                 .filter((u) => u.id != null && !!u.column);
             const applied = applyUpdates(updates);
-            sheet.clearLocalEdits();
+            // 保存した分だけを消す（取り出したあとに変わった編集は残る）。
+            sheet.clearLocalEdits(edits);
             // 保存した値で並び順が変わりうるので、位置 → ID の対応は捨てて取り直す。
             idMapRef.current.clear();
             sheet.invalidate();
             setMessage(t.saved(applied));
         }, [columns, t, sort, filters, search, pinnedIds]);
 
-        const applyFilter = useCallback((filter) => {
-            if (!pop) return;
-            const colName = columns[pop.col]?.name;
-            setFilters((prev) => {
-                const without = prev.filter((f) => f.column !== colName);
-                return filter ? [...without, filter] : without;
-            });
-            setPop(null);
-        }, [pop, columns]);
+        const handleSortChange = useCallback((next) => {
+            if (sameJson(next, sort)) return;
+            if (!confirmDiscard(next.length < sort.length ? t.actSortClear : t.actSort)) return;
+            setSort(next);
+        }, [sort, confirmDiscard, t]);
 
-        const popColumn = pop ? columns[pop.col] : undefined;
+        // 絞り込みは 1 列につき 1 条件。null で外す。
+        const changeFilter = (column, filter) => {
+            const current = filters.find((f) => f.column === column) ?? null;
+            if (sameJson(filter, current)) return;
+            if (!confirmDiscard(filter ? t.actFilter : t.actFilterClear)) return;
+            const without = filters.filter((f) => f.column !== column);
+            setFilters(filter ? [...without, filter] : without);
+        };
+
+        const resetConditions = () => {
+            const active = sort.length > 0 || filters.length > 0 || search !== '';
+            if (active && !confirmDiscard(t.actReset)) return;
+            setSearchInput('');
+            if (!active) return;
+            setSort([]);
+            setFilters([]);
+            setSearch('');
+        };
+
+        const popIndex = pop ? columns.findIndex((c) => c.name === pop.column) : -1;
+        const popColumn = columns[popIndex];
+        // 外側クリックの監視を毎回付け直さないよう、参照を固定する。
+        const closePop = useCallback(() => setPop(null), []);
+        // メニューから開いたときも戻れるよう、押した要素ではなくその列のフィルタボタンへ戻す。
+        const focusFilterButton = () =>
+            document.querySelectorAll('.demo-sheet .vox-header-cell')[popIndex]?.querySelector('button')?.focus();
         const popCurrent = useMemo(
             () => (popColumn ? filters.find((f) => f.column === popColumn.name) : undefined),
             [popColumn, filters],
@@ -1057,13 +1279,13 @@
         }, [message]);
 
         return html`
-            <div className="demo-app" data-theme=${theme}>
+            <div className="demo-app">
                 <header className="demo-header">
                     <div className="demo-title">
                         <h1><span className="logo">V</span>${t.title}</h1>
                         <span className="demo-sub">
                             ${t.rowsCols(total, columns.length)}
-                            ${(sort.length > 0 || filters.length > 0 || search) ? ' ' + t.filtered : ''}
+                            ${(filters.length > 0 || search) ? ' ' + t.filtered : ''}
                         </span>
                         <a className="demo-back" href=${'../' + lang + '/'}>${t.back}</a>
                     </div>
@@ -1079,18 +1301,21 @@
         }}>EN</a>
                         </div>
                         <input className="demo-search" type="search" placeholder=${t.searchPh}
-                               value=${search} onChange=${(e) => setSearch(e.target.value)}/>
-                        <select value=${theme} onChange=${(e) => setTheme(e.target.value)}>
+                               aria-label=${t.searchLabel}
+                               value=${searchInput} onChange=${(e) => setSearchInput(e.target.value)}
+                               onCompositionStart=${() => setComposing(true)}
+                               onCompositionEnd=${() => setComposing(false)}/>
+                        <select aria-label=${t.themeLabel} value=${theme} onChange=${(e) => setTheme(e.target.value)}>
                             <option value="system">${t.themeAuto}</option>
                             <option value="light">${t.themeLight}</option>
                             <option value="dark">${t.themeDark}</option>
                         </select>
-                        <select value=${density} onChange=${(e) => setDensity(e.target.value)}>
+                        <select aria-label=${t.densLabel} value=${density} onChange=${(e) => setDensity(e.target.value)}>
                             <option value="compact">${t.densHigh}</option>
                             <option value="normal">${t.densNormal}</option>
                             <option value="comfortable">${t.densComfort}</option>
                         </select>
-                        <select value=${frozenColumns} onChange=${(e) => setFrozenColumns(Number(e.target.value))}
+                        <select aria-label=${t.frozenColLabel} value=${frozenColumns} onChange=${(e) => setFrozenColumns(Number(e.target.value))}
                                 title=${t.frozenColHint}>
                             <option value=${0}>${t.frozenColNone}</option>
                             <option value=${1}>${t.frozenCol1}</option>
@@ -1098,7 +1323,9 @@
                         </select>
                         <label className="demo-check" title=${t.pinHeaderHint}>
                             <input type="checkbox" checked=${pinHeader}
-                                   onChange=${(e) => setPinHeader(e.target.checked)}/>
+                                   onChange=${(e) => {
+            if (confirmDiscard(e.target.checked ? t.actPin : t.actUnpin)) setPinHeader(e.target.checked);
+        }}/>
                             ${t.pinHeader}
                         </label>
                         <label className="demo-check">
@@ -1106,13 +1333,9 @@
                                    onChange=${(e) => setReadOnly(e.target.checked)}/>
                             ${t.readOnly}
                         </label>
-                        <button className="demo-btn" onClick=${() => {
-            setSort([]);
-            setFilters([]);
-            setSearch('');
-        }}>${t.reset}
+                        <button type="button" className="demo-btn" onClick=${resetConditions}>${t.reset}
                         </button>
-                        <button className="demo-btn demo-btn--primary" disabled=${!dirty} onClick=${handleSave}>
+                        <button type="button" className="demo-btn demo-btn--primary" disabled=${!dirty} onClick=${handleSave}>
                             ${t.save}${dirty ? ' ●' : ''}
                         </button>
                     </div>
@@ -1131,6 +1354,8 @@
                                 totalRows=${total || 1}
                                 fetchRows=${fetchRows}
                                 queryKey=${pinnedIds.join(',')}
+                                aria-label=${t.gridLabel}
+                                labels=${lang === 'ja' ? VOX_LABELS_JA : undefined}
                                 theme=${theme}
                                 density=${density}
                                 frozenRows=${pinnedIds.length}
@@ -1139,12 +1364,12 @@
                                 sort=${sort}
                                 filters=${filters}
                                 search=${search || undefined}
-                                onSortChange=${setSort}
-                                onFilterButtonClick=${(col, anchor) => setPop({ col, anchor })}
+                                onSortChange=${handleSortChange}
+                                onFilterButtonClick=${(col, anchor) => setPop({ column: columns[col].name, anchor })}
                                 onColumnReorder=${handleColumnReorder}
                                 onAppendRow=${sort.length === 0 && filters.length === 0 && !search ? handleAppendRow : undefined}
                                 onColumnResize=${() => undefined}
-                                onDirtyChange=${setDirty}
+                                onDirtyChange=${handleDirtyChange}
                                 onSelectionStats=${setStats}
                                 style=${{ height: '100%' }}
                             />`}
@@ -1177,17 +1402,24 @@
                 ${pop && popColumn
             ? html`
                         <${FilterPopover}
+                            key=${popColumn.name}
                             column=${popColumn}
                             anchor=${pop.anchor}
                             current=${popCurrent}
                             t=${t}
-                            onApply=${applyFilter}
-                            onClose=${() => setPop(null)}
+                            onApply=${(filter) => {
+                changeFilter(popColumn.name, filter);
+                closePop();
+            }}
+                            onClose=${closePop}
+                            returnFocus=${focusFilterButton}
                         />`
             : null}
 
-                ${message ? html`
-                    <div className="demo-toast">${message}</div>` : null}
+                <div role="status">
+                    ${message ? html`
+                        <div className="demo-toast">${message}</div>` : null}
+                </div>
             </div>`;
     };
 

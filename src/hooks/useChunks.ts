@@ -90,6 +90,8 @@ export const useChunks = (params: Params) => {
     const controllersRef = useRef<Set<AbortController>>(new Set())
     /** 取得に失敗したチャンク offset。成功・不要になった時点で外す（error 表示の根拠）。 */
     const failedRef = useRef<Set<number>>(new Set())
+    /** チャンクが届いたときの総数。途中までのチャンクを、行が増えたときだけ取り直すために使う。 */
+    const chunkTotalRef = useRef<Map<number, number>>(new Map())
     const [rows, setRows] = useState<Map<number, VisibleRow>>(new Map())
     // レスポンス（FetchResult.total）由来の総数。null = まだレスポンス無し（この間は totalRows prop を使う）。
     // 「未確定」と「本当に 0 件」を区別するため number|null にする（0 を prop へフォールバックさせない）。
@@ -112,16 +114,20 @@ export const useChunks = (params: Params) => {
         setRespTotal(t)
     }, [])
 
-    const reset = useCallback(() => {
+    /** 行を捨てる。keepTotal なら、次のレスポンスが届くまで前の総数を使い続ける。 */
+    const reset = useCallback((keepTotal: boolean) => {
         for (const controller of controllersRef.current) controller.abort()
         controllersRef.current.clear()
         cacheRef.current.clear()
         pendingRef.current.clear()
         failedRef.current.clear()
+        chunkTotalRef.current.clear()
         setRows(new Map())
         // 新しいクエリの総数は次のレスポンスで確定させる（古い件数を引きずらない）。
-        respTotalRef.current = null
-        setRespTotal(null)
+        if (!keepTotal) {
+            respTotalRef.current = null
+            setRespTotal(null)
+        }
         // 旧クエリのエラー状態も引きずらない。
         setStatus("idle")
         setLoaded(false)
@@ -138,7 +144,7 @@ export const useChunks = (params: Params) => {
     // effect で行う。キーが変わったときだけ走るので連鎖的な再レンダーにはならない。
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        reset()
+        reset(false)
     }, [invalidationKey, reset])
 
     const rebuildVisible = useCallback(() => {
@@ -174,8 +180,7 @@ export const useChunks = (params: Params) => {
         // respTotal は state を参照する（deps に含める）。総数確定で loadChunks の identity が
         // 変わり debounce effect が再実行されるため、確定後に必要になった残りのチャンク
         //（初回に effectiveTotal で弾かれた分）が自動で取得される。
-        const knownTotal = respTotal
-        const effectiveTotal = knownTotal ?? totalRows
+        const effectiveTotal = respTotal ?? totalRows
         const offsets: number[] = []
         // 固定行（先頭 frozenRows 行）は常にビューポート外へ描画するため、スクロール位置に
         // 依らず先頭側のチャンクを取得しておく。frozenRows が 1 チャンクを跨ぐ場合も網羅する。
@@ -194,14 +199,20 @@ export const useChunks = (params: Params) => {
         // 一意化してからフィルタする。
         const needed = [...new Set(offsets)]
         const targets = needed.filter((o) => {
-            if (cacheRef.current.has(o) || pendingRef.current.has(o)) return false
+            if (pendingRef.current.has(o)) return false
             // 失敗したチャンクを再描画のたびに取り直すと、失敗し続ける限り要求が止まらない。
             if (failedRef.current.has(o)) return false
+            const cached = cacheRef.current.get(o)
+            if (cached) {
+                // 届いたあとに行が増えて、途中までしか無いチャンクだけを取り直す。
+                const grown = effectiveTotal > (chunkTotalRef.current.get(o) ?? effectiveTotal)
+                return grown && cached.length < Math.min(CHUNK, effectiveTotal - o)
+            }
             if (o < effectiveTotal) return true
-            // 総数が未確定（レスポンス未着）の間は、totalRows が 0 でも先頭チャンクを取得して
+            // レスポンスがまだ無い間（取り直しも含む）は、総数が 0 でも先頭チャンクを取得して
             // 総数を確定させる。これが無いと totalRows=0 で始めたホスト（README の
             // クイックスタート形）は一度も fetch されずデッドロックする。
-            return knownTotal === null && o === 0
+            return !loaded && o === 0
         })
 
         const neededSet = new Set(needed)
@@ -258,6 +269,7 @@ export const useChunks = (params: Params) => {
                     toVisibleRows(result.data, result.ids, result.ordinals, offset),
                 )
                 failedRef.current.delete(offset)
+                chunkTotalRef.current.set(offset, result.total ?? effectiveTotal)
                 if (typeof result.total === "number") setTotalFromResponse(result.total)
                 setLoaded(true)
                 // 届いたチャンクから順に表示する（遅いチャンクを待たない）。
@@ -288,6 +300,7 @@ export const useChunks = (params: Params) => {
         endRow,
         frozenRows,
         respTotal,
+        loaded,
         totalRows,
         onErrorRef,
         updateStatus,
@@ -307,10 +320,17 @@ export const useChunks = (params: Params) => {
     // total は respTotal ?? totalRows の派生値なので、totalRows prop の変化（フィルタ解除等）は
     // 自動で反映される（専用の同期 effect は不要）。
 
+    // 取り直しは次の描画のあとで行う。データの更新と同時に呼ばれたとき、その場で取りに行くと
+    // 更新前の fetchRows を使ってしまう。
+    const [refreshCount, setRefreshCount] = useState(0)
+    const loadChunksRef = useLatest(loadChunks)
     const invalidate = useCallback(() => {
-        reset()
-        void loadChunks()
-    }, [reset, loadChunks])
+        reset(true)
+        setRefreshCount((n) => n + 1)
+    }, [reset])
+    useEffect(() => {
+        if (refreshCount > 0) void loadChunksRef.current()
+    }, [refreshCount, loadChunksRef])
 
     /** 失敗したチャンクだけを取り直す（キャッシュ済みの行は保持する）。 */
     const retryFailed = useCallback(() => {

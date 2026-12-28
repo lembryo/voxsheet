@@ -37,6 +37,8 @@ export const DEFAULT_LABELS: VoxLabels = {
     cutMultipleRanges: "Only one range can be cut at a time",
     invalidValue: "Invalid value",
     copyFailed: "Could not copy to the clipboard",
+    pasteFailed: "Could not paste",
+    exportFailed: "Could not save the file",
     changedWhileWaiting: "The rows changed while waiting, so nothing was done",
 }
 

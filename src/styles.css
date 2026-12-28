@@ -14,7 +14,6 @@
     --vox-color-grid: #e6e8eb;
     --vox-color-header-bg: #f6f8fa;
     --vox-color-header-fg: #1f2328;
-    --vox-color-row-stripe: #fbfcfd;
     --vox-color-selection-bg: rgba(9, 105, 218, 0.1);
     --vox-color-selection-border: #0969da;
     --vox-color-active-border: #0969da;
@@ -73,7 +72,6 @@
         --vox-color-grid: #21262d;
         --vox-color-header-bg: #161b22;
         --vox-color-header-fg: #e6edf3;
-        --vox-color-row-stripe: #11161d;
         --vox-color-selection-bg: rgba(56, 139, 253, 0.18);
         --vox-color-selection-border: #388bfd;
         --vox-color-active-border: #388bfd;
@@ -92,7 +90,6 @@
     --vox-color-grid: #21262d;
     --vox-color-header-bg: #161b22;
     --vox-color-header-fg: #e6edf3;
-    --vox-color-row-stripe: #11161d;
     --vox-color-selection-bg: rgba(56, 139, 253, 0.18);
     --vox-color-selection-border: #388bfd;
     --vox-color-active-border: #388bfd;
@@ -320,14 +317,6 @@
     color: var(--vox-color-fg);
 }
 
-.vox-row-lead {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    border-bottom: var(--vox-border-width) solid var(--vox-color-border);
-}
-
 .vox-cell {
     position: relative;
     display: flex;
@@ -339,9 +328,16 @@
     border-bottom: var(--vox-border-width) solid var(--vox-color-grid);
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
     cursor: cell;
     user-select: none;
+}
+
+/* セルの文字。右寄せの列でも、入りきらないときは末尾を「…」にする。文字を直接セルに置くと
+   先頭の側が隠れ、数値の桁を読み違えてしまう。 */
+.vox-cell-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* 未コミット編集（dirty）セルの背景。既定は transparent（＝既定では色を変えない）。

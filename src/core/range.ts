@@ -18,23 +18,31 @@ export const rectContains = (rect: Rect, row: number, col: number): boolean =>
 export const cellInRects = (rects: Rect[], row: number, col: number): boolean =>
     rects.some((rect) => rectContains(rect, row, col))
 
-/** 矩形が「行全体（全列を含む）」かどうか。 */
-export const isFullRowRect = (rect: Rect, columnCount: number): boolean =>
-    rect.c1 === 0 && rect.c2 === columnCount - 1
-
-/** 矩形が「列全体（全行を含む）」かどうか。 */
-export const isFullColRect = (rect: Rect, totalRows: number): boolean =>
-    rect.r1 === 0 && rect.r2 === totalRows - 1
-
-/** レンジ群に含まれる行の和集合（昇順）。 */
-export const rowsInRects = (rects: Rect[]): number[] => {
-    const set = new Set<number>()
-    for (const rect of rects) {
-        for (let r = rect.r1; r <= rect.r2; r++) set.add(r)
-    }
-    return Array.from(set).sort((a, b) => a - b)
+/** a から b と重なる部分を除いた残りを、重ならない矩形に分けて返す。 */
+const subtractRect = (a: Rect, b: Rect): Rect[] => {
+    const r1 = Math.max(a.r1, b.r1)
+    const r2 = Math.min(a.r2, b.r2)
+    const c1 = Math.max(a.c1, b.c1)
+    const c2 = Math.min(a.c2, b.c2)
+    if (r1 > r2 || c1 > c2) return [a]
+    return [
+        { ...a, r2: r1 - 1 },
+        { ...a, r1: r2 + 1 },
+        { r1, r2, c1: a.c1, c2: c1 - 1 },
+        { r1, r2, c1: c2 + 1, c2: a.c2 },
+    ].filter((rect) => rect.r1 <= rect.r2 && rect.c1 <= rect.c2)
 }
 
-/** レンジ群の総セル数（未取得行も含む論理的なセル数）。 */
+/** 重なりの無い矩形に分ける（同じセルを二重に数えないため）。 */
+export const disjointRects = (rects: Rect[]): Rect[] =>
+    rects.reduce<Rect[]>(
+        (done, rect) => [
+            ...done,
+            ...done.reduce((parts, d) => parts.flatMap((p) => subtractRect(p, d)), [rect]),
+        ],
+        [],
+    )
+
+/** レンジ群の総セル数（未取得行も含む論理的なセル数。重なりは二重に数える）。 */
 export const totalCellCount = (rects: Rect[]): number =>
     rects.reduce((sum, rect) => sum + (rect.r2 - rect.r1 + 1) * (rect.c2 - rect.c1 + 1), 0)

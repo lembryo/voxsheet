@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { columnLetters, findDataEdge, nextCellInRect, todayIso } from "./navigate"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { columnLetters, findDataEdge, isPrintableKey, nextCellInRect, todayIso } from "./navigate"
 
 describe("findDataEdge", () => {
     // x = 値あり、. = 空、? = 未取得
@@ -69,5 +69,31 @@ describe("todayIso", () => {
     it("uses the local date", () => {
         expect(todayIso(new Date(2026, 0, 5, 0, 30))).toBe("2026-01-05")
         expect(todayIso(new Date(2026, 11, 31, 23, 59))).toBe("2026-12-31")
+    })
+})
+
+describe("isPrintableKey", () => {
+    const press = (key: string, held: string[] = []) => ({
+        key,
+        ctrlKey: held.includes("Control"),
+        altKey: held.includes("Alt"),
+        metaKey: held.includes("Meta"),
+        getModifierState: (name: string) => held.includes(name),
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it("accepts plain keys and AltGr, but not shortcuts", () => {
+        expect(isPrintableKey(press("a"))).toBe(true)
+        expect(isPrintableKey(press("@", ["Control", "Alt", "AltGraph"]))).toBe(true)
+        expect(isPrintableKey(press("a", ["Control"]))).toBe(false)
+        expect(isPrintableKey(press("a", ["Meta"]))).toBe(false)
+        expect(isPrintableKey(press("a", ["Alt"]))).toBe(false)
+        expect(isPrintableKey(press("Enter"))).toBe(false)
+    })
+
+    it("accepts characters typed with Option on a Mac", () => {
+        vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
+        expect(isPrintableKey(press("å", ["Alt"]))).toBe(true)
+        expect(isPrintableKey(press("å", ["Alt", "Control"]))).toBe(false)
     })
 })

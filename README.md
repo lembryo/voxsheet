@@ -49,8 +49,7 @@ import "@lembryo/voxsheet/styles.css"
 
 ## Quick start
 
-You own the data (`fetchRows`) and the query state (`sort` / `filters` / `search`). The grid owns the viewport,
-selection, edit buffer and keyboard.
+You own the data and the sort / filter / search state. The grid owns scrolling, selection, editing and the keyboard.
 
 ```tsx
 import { useCallback, useState } from "react"
@@ -58,6 +57,7 @@ import { VoxSheet } from "@lembryo/voxsheet"
 import type { Column, FetchResult, Query, SortSpec } from "@lembryo/voxsheet"
 import "@lembryo/voxsheet/styles.css"
 
+// Keep the columns outside the component, or in state.
 const columns: Column[] = [
     { name: "id", type: "number" },
     { name: "name", type: "string" },
@@ -73,8 +73,7 @@ export function App() {
     const [sort, setSort] = useState<SortSpec[]>([])
     const [total, setTotal] = useState(0)
 
-    // Called with a Query (offset/limit plus your sort/filters/search) and an
-    // AbortSignal the grid uses to cancel requests it no longer needs.
+    // Called whenever the grid needs more rows.
     const fetchRows = useCallback(
         async (query: Query, signal: AbortSignal): Promise<FetchResult> => {
             const res = await fetch("/api/rows", {
@@ -83,6 +82,7 @@ export function App() {
                 body: JSON.stringify(query),
                 signal,
             })
+            if (!res.ok) throw new Error("Failed to load rows")
             const json: FetchResult = await res.json()
             if (typeof json.total === "number") setTotal(json.total)
             return json
@@ -91,386 +91,177 @@ export function App() {
     )
 
     return (
-        <VoxSheet
-            columns={columns}
-            totalRows={total}
-            fetchRows={fetchRows}
-            sort={sort}
-            onSortChange={setSort}
-        />
+        // The grid fills its parent, so the parent needs a height.
+        <div style={{ height: 600 }}>
+            <VoxSheet
+                aria-label="Employees"
+                columns={columns}
+                totalRows={total}
+                fetchRows={fetchRows}
+                sort={sort}
+                onSortChange={setSort}
+            />
+        </div>
     )
 }
 ```
 
-Keep `fetchRows` stable (wrap it in `useCallback`) — a new function on every render restarts the fetch delay and can
-hold loading back. A new `fetchRows` does **not** drop the cache: when your own query inputs change, change `queryKey`
-(or call `invalidate()`).
+## Loading rows
 
-The grid fills its parent (`height: 100%`), so give the parent a height.
-
-## Data contract
+Your `fetchRows` receives a query and returns the rows.
 
 ```ts
-type CellValue = string | number | boolean | null
-
 type Query = {
     offset: number
     limit: number
-    sort: SortSpec[] // array order = priority
-    filters: FilterSpec[] // AND-combined
+    sort: SortSpec[] // the first one matters most
+    filters: FilterSpec[] // a row must match all of them
     search?: string
 }
 
 type FetchResult = {
-    data: CellValue[][] // data[i][j] = row i, column j (same order as `columns`)
-    ids: (string | number)[] // stable row id; read it back with the handle's getRowId(row)
-    ordinals: (number | null)[] // row number in the left gutter; null renders it blank
-    total?: number // count after filtering; keeps the scrollbar honest
+    data: CellValue[][] // cells in the same order as `columns`
+    ids: (string | number)[] // row ids, for saving
+    ordinals: (number | null)[] // row numbers shown on the left
+    total?: number // number of rows after filtering
 }
 
-type FetchRowsFn = (query: Query, signal: AbortSignal) => Promise<FetchResult>
+type CellValue = string | number | boolean | null
 ```
 
-Pass `totalRows={0}` if you don't know the count yet: the grid fetches the first chunk and takes the count from
-`FetchResult.total`. Once a response carries `total`, it wins over the prop until the next query change or
-`invalidate()`.
-
-The row-number gutter sizes itself to the digits of the `totalRows` prop (52–120px), so `"1,000,000"` is never clipped.
-Set `rowHeaderWidth` to fix the width, or `autoRowHeaderWidth={false}` for a plain 52px.
+- Wrap `fetchRows` in `useCallback`. A new function on every render slows loading down.
+- Throw when a request fails. The grid shows a retry button.
+- Pass `totalRows={0}` if you don't know the count yet. `total` takes over once it arrives.
+- When your own conditions change, change `queryKey`. To reload right away, call `invalidate()`.
 
 ## Columns
 
-```ts
-type Column = {
-    name: string // identifier and header label; must be unique
-    type?: "string" | "number" | "date" | "boolean" | "select"
-    align?: "left" | "right" | "center" // default depends on type
-    width?: number
-    format?: ColumnFormat // Intl options or a function
-    editable?: boolean | ((ctx: { row: number }) => boolean)
-    validate?: (value: CellValue, ctx: { row: number }) => boolean | string
-    sortModes?: { id: string; label: string }[] // adds a ▾ picker, e.g. text vs numeric
-    defaultSortMode?: string
-    options?: { value: CellValue; label?: string }[] // choices for type "select"
-    wrap?: boolean // wrap long text (row height stays fixed)
-}
-```
+Only `name` is required.
 
-- **Types.** `type` decides the formatting, alignment and editor, and how typed or pasted text is converted. Text that
-  can't be converted is kept as a string.
-    - Numbers accept thousands separators.
-    - Booleans accept `true/1/yes/y/✓` and `false/0/no/n`.
-- **Validation.** Return `false` or a message to reject the input. The editor stays open so it can be corrected.
-  `validate` runs only when the cell editor commits. Paste, autofill, Ctrl+D / R, Delete and Space skip it, so check
-  again before saving.
-- **Read-only.** `readOnly` on the grid wins over `editable`.
-- **Width.** A width the user dragged wins over later `width` changes.
-- **Dates.** Date-only strings such as `"2024-01-31"` always show that date. Epoch milliseconds show the date in the
-  user's time zone.
-- **Formatting.** `Intl` formats use the browser's locale. A function is also called for `null`, including rows still
-  loading.
-- **Select.** The cell shows the option's `label`, but holds its `value`. Pasted text is matched by value, not by label.
-- **Wrapped text.** Raise `rowHeight` to show more lines. In text columns, Alt+Enter inserts a line break.
-- **Sort modes.** The chosen id arrives as `SortSpec.mode`. Your backend decides what it means.
+| option                         | what it does                                                        |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `name`                         | the header and identifier; must be unique                           |
+| `type`                         | `"string"` (default), `"number"`, `"date"`, `"boolean"`, `"select"` |
+| `width` / `align`              | width in px, and text alignment                                     |
+| `format`                       | `Intl` options, or a function that returns the text                 |
+| `editable`                     | `false`, or a function that decides per row                         |
+| `validate`                     | return `false` or a message to reject the input                     |
+| `options`                      | choices of a `select` column                                        |
+| `wrap`                         | wrap long text; the row height stays the same                       |
+| `sortModes`, `defaultSortMode` | let the user choose how to sort, such as text or numeric            |
 
-## Key props
+- Text that does not fit the type is kept as text, not thrown away.
+- Dates are strings such as `"2024-01-31"`, or epoch milliseconds.
+- `validate` runs only when the user finishes typing. Paste and autofill skip it, so check again before saving.
 
-| prop                            | type                                     | notes                                                           |
-| ------------------------------- | ---------------------------------------- | --------------------------------------------------------------- |
-| `columns`                       | `Column[]`                               | required                                                        |
-| `totalRows`                     | `number`                                 | required; `0` when unknown                                      |
-| `fetchRows`                     | `FetchRowsFn`                            | required                                                        |
-| `sort` / `filters` / `search`   | controlled                               | reflected in the header, passed to `fetchRows`                  |
-| `queryKey`                      | `unknown`                                | change it when your own query inputs change (JSON-compared)     |
-| `readOnly`                      | `boolean`                                | disables cell editing; copy, selection, sorting, filtering stay |
-| `frozenRows` / `frozenColumns`  | `number`                                 | freeze the first N rows / columns                               |
-| `density`                       | `"compact" \| "normal" \| "comfortable"` | row height / font size: 22/12, 28/13 (default), 34/15 px        |
-| `rowHeight`                     | `number`                                 | overrides the density height (not the font size)                |
-| `zoom`                          | `number`                                 | 0.5–2 (default 1); pair with `onZoomChange` for Ctrl+wheel      |
-| `showColumnLetters`             | `boolean`                                | show A, B, C… above the column names                            |
-| `theme`                         | `"light" \| "dark" \| "system"`          | `system` (default) follows the OS                               |
-| `searchHighlights`              | `CellAddress[]`                          | cells to highlight                                              |
-| `currentSearchHit`              | `CellAddress \| null`                    | the current search hit; scrolled into view when it changes      |
-| `cutRange`                      | `Selection \| null`                      | dashed outline around a pending cut (see `onCut`)               |
-| `defaultColumnWidth`            | `number`                                 | default 120 px                                                  |
-| `renderLoading` / `renderEmpty` | `() => ReactNode`                        | replace the loading / empty display                             |
-| `className` / `style`           | —                                        | passed to the root element                                      |
-| `labels` / `icons` / `platform` | partial overrides                        | wording, icons, clipboard / notify / confirm / save             |
-| `contextMenuItems`              | `(ctx, defaults) => MenuItem[]`          | change the right-click menus (see below)                        |
+[More about columns](https://lembryo.github.io/voxsheet/en/#column)
 
-### Callbacks
+## Props
 
-**Buttons and menu items appear only when you pass their callback.** Column resizing always works.
+| prop                                   | what it does                                       |
+| -------------------------------------- | -------------------------------------------------- |
+| `columns`, `totalRows`, `fetchRows`    | required                                           |
+| `sort`, `filters`, `search`            | your current conditions                            |
+| `queryKey`                             | change it to reload                                |
+| `readOnly`                             | no editing; copy, sort and filter still work       |
+| `frozenRows`, `frozenColumns`          | keep the first rows / columns in view              |
+| `theme`                                | `"system"` (default), `"light"` or `"dark"`        |
+| `density`, `rowHeight`                 | row height; normal is 28 px                        |
+| `zoom`                                 | 0.5 to 2                                           |
+| `showColumnLetters`                    | show A, B, C… above the names                      |
+| `searchHighlights`, `currentSearchHit` | cells to highlight                                 |
+| `cutRange`                             | dashed outline around a range being cut            |
+| `defaultColumnWidth`                   | 120 px unless you change it                        |
+| `rowHeaderWidth`, `autoRowHeaderWidth` | width of the row numbers; automatic by default     |
+| `renderLoading`, `renderEmpty`         | replace the loading / empty display                |
+| `labels`, `icons`, `contextMenuItems`  | change the wording, icons and right-click menu     |
+| `platform`                             | replace copy, notifications, confirm and file save |
+| `aria-label`, `aria-labelledby`        | name the grid for screen readers                   |
+| `className`, `style`                   | passed to the root element                         |
 
-Columns:
+[All props](https://lembryo.github.io/voxsheet/en/#props-data)
 
-| callback                               | called when                                      |
-| -------------------------------------- | ------------------------------------------------ |
-| `onSortChange(sort)`                   | the sort changes                                 |
-| `onFilterButtonClick(col, anchorRect)` | a filter button or menu item is chosen           |
-| `onColumnResize(col, width)`           | a column is resized (repeatedly while dragging)  |
-| `onColumnRename(col, name)`            | a header is renamed by double-click              |
-| `onColumnReorder(from, to)`            | a header is dragged                              |
-| `onColumnsMove(from, count, gap)`      | the same, but selected columns move together     |
-| `onAddColumn(atCol)`                   | the + button is pressed; `atCol` is the end      |
-| `onInsertColumn(atCol, pos)`           | "Insert column" is chosen; `"left"` or `"right"` |
-| `onDeleteColumns(cols)`                | "Delete columns" is chosen                       |
-| `onHideColumns(cols)`                  | "Hide columns" is chosen                         |
+## Events
 
-Rows and cells:
+**Buttons and menu items appear only when you pass their event.** The grid asks, and you change the data.
 
-| callback                       | called when                                                   |
-| ------------------------------ | ------------------------------------------------------------- |
-| `onCellChange(edit)`           | a cell changes, including undo / redo                         |
-| `onDirtyChange(hasChanges)`    | uncommitted edits appear or are gone                          |
-| `onAppendRow(atRow, count)`    | more rows are needed (Enter on the last row, or a long paste) |
-| `onInsertRow(atRow, pos)`      | "Insert row" is chosen; `"above"` or `"below"`                |
-| `onDeleteRows(rows)`           | "Delete rows" is chosen                                       |
-| `onRowsMove(from, count, gap)` | selected row numbers are dragged                              |
-| `onRangeMove(from, to, copy)`  | the selection outline is dragged                              |
-| `onCut(range)`                 | a cut is requested; the grid then leaves the work to you      |
-| `onCutCancel()`                | Esc is pressed while `cutRange` is set                        |
-| `onAutoFill(info)`             | the fill handle is dragged or double-clicked                  |
+| to allow                 | pass                                                                |
+| ------------------------ | ------------------------------------------------------------------- |
+| sorting and filtering    | `onSortChange`, `onFilterButtonClick`                               |
+| renaming columns         | `onColumnRename`                                                    |
+| adding, removing columns | `onAddColumn`, `onInsertColumn`, `onDeleteColumns`, `onHideColumns` |
+| adding, removing rows    | `onAppendRow`, `onInsertRow`, `onDeleteRows`                        |
+| dragging                 | `onColumnReorder` or `onColumnsMove`, `onRowsMove`, `onRangeMove`   |
+| your own cut             | `onCut`, `onCutCancel`                                              |
+| Ctrl+wheel zoom          | `onZoomChange`                                                      |
 
-Everything else:
+| to know about     | pass                                                          |
+| ----------------- | ------------------------------------------------------------- |
+| edits             | `onCellChange`, `onDirtyChange`, `onAutoFill`                 |
+| the selection     | `onSelectionChange`, `onActiveCellChange`, `onSelectionStats` |
+| column widths     | `onColumnResize`                                              |
+| keys and failures | `onCellKeyDown`, `onError`                                    |
 
-| callback                   | called when                                            |
-| -------------------------- | ------------------------------------------------------ |
-| `onSelectionChange(sel)`   | the selection changes                                  |
-| `onActiveCellChange(cell)` | the active cell changes; `null` when there is none     |
-| `onSelectionStats(stats)`  | the count, sum or average of the selection changes     |
-| `onCellKeyDown(e, ctx)`    | a key is pressed; `preventDefault()` stops the default |
-| `onZoomChange(zoom)`       | Ctrl+wheel is used                                     |
-| `onError(err, { phase })`  | something fails (see below)                            |
+[Arguments and details](https://lembryo.github.io/voxsheet/en/#props-events) ·
+[Moving rows and ranges](https://lembryo.github.io/voxsheet/en/#move) ·
+[Cut that waits for the paste](https://lembryo.github.io/voxsheet/en/#deferred-cut)
 
-Good to know:
+## Saving edits
 
-- **You own the columns and rows.** The grid only asks. After a change, return each row's cells in the new column order.
-- **`oldValue`** in `onCellChange` is the value before the cell was first edited.
-- **`readOnly`** hides everything that changes data: the fill handle, paste, cut, undo / redo, and inserting or deleting
-  rows and columns. Sorting, filtering, renaming, adding columns and `onColumnReorder` stay available. `onColumnsMove`,
-  `onRowsMove`, `onRangeMove` and `onCut` do not.
-- **`onError` phases**: `"fetch"`, `"clipboard"` (copy, paste, CSV export) and `"commit"` (`onAppendRow` failed). Saving
-  is your code, so save failures are not reported.
-- **Failed fetches** are not repeated while their rows stay on screen. The grid shows a retry button.
-
-### Autofill
-
-Dragging the fill handle fills the cells, then calls `onAutoFill`. It never goes past the last row.
-
-- In `number` and `date` columns, two or more evenly spaced cells are continued (`1, 2` → `3, 4`). The same day of each
-  month continues by month.
-- Anything else repeats the source.
-- Holding Ctrl (Cmd on Mac) always repeats, and reports `copy: true`.
-
-Double-clicking the handle fills nothing. It only reports `toEnd: true` and `direction: "down"`, so you can fill to the
-end on the server.
-
-`fillSeries(source, count, type, { copy })` applies the same rule in your own code. Pass the source reversed when filling
-up or left.
-
-### Moving columns, rows and ranges
-
-The grid shows where the drop will land and reports it. You move the data. Esc cancels a drag.
-
-```tsx
-const move = <T,>(items: T[], from: number, count: number, gap: number): T[] => {
-    const next = [...items]
-    const moved = next.splice(from, count)
-    next.splice(gap > from ? gap - count : gap, 0, ...moved)
-    return next
-}
-
-<VoxSheet onColumnsMove={(from, count, gap) => setColumns((c) => move(c, from, count, gap))} ... />
-```
-
-- `gap` counts positions **before** the move: `0` is the start, `columns.length` (or the row count) the end.
-- Dragging the name of a selected column moves all of them. A column that is not selected moves alone.
-- Dragging row numbers still selects rows. Only rows that are already selected move.
-- `onRangeMove` gives the range and the cell its top-left lands on. It needs a single range.
-
-### Cut that waits for the paste
-
-By default a cut clears the cells as soon as the copy succeeded. To clear them on paste, as Excel does, pass `onCut`:
-
-1. In `onCut(range)`, copy the values and put `range` in `cutRange`.
-2. On paste, write the values, clear the source and set `cutRange` to `null`. Take over Ctrl+V with `onCellKeyDown` and
-   `preventDefault()`, and the menu item with `contextMenuItems`.
-3. In `onCutCancel`, set `cutRange` to `null`.
-
-`onCut` is not called when several ranges are selected; the user is told instead.
-
-### Context menu
-
-`contextMenuItems` receives the built-in items and returns what to show. An empty array shows no menu.
-
-```tsx
-<VoxSheet
-    contextMenuItems={(ctx, defaults) => [
-        ...defaults.filter((item) => item === "separator" || item.key !== "exportCsv"),
-        "separator",
-        { key: "history", label: "Show history", onSelect: () => showHistory(ctx.row) },
-    ]}
-    ...
-/>
-```
-
-- `ctx` has the `target` (`"cell"`, `"rowHeader"`, `"columnHeader"` or `"corner"`), `row`, `col` and `selections`.
-- Keys of the built-in items:
-    - cells and row numbers: `cut` `copy` `paste` `exportCsv` `insertRowAbove` `insertRowBelow` `deleteRows` `undo` `redo`
-    - column headers: `sortAsc` `sortDesc` `sortClear` `filter` `insertColumnLeft` `insertColumnRight` `deleteColumns`
-      `hideColumns`
-- `shortcut` is only shown. Handle the key in `onCellKeyDown`.
-- The function runs on every render while the menu is open. Do slow work, such as listing the selected rows, in
-  `onSelect`.
-
-### Imperative handle (`ref`)
+Edits stay in the grid until you save them.
 
 ```ts
-type VoxSheetHandle = {
-    scrollToRow(row): void
-    scrollToCell(row, col): void
-    focusCell(row, col): void // does not scroll; pair with scrollToCell
-    getSelection(): Selection[]
-    setSelection(sel: Selection[]): void
-    getActiveCell(): CellAddress | null
-    getCellValue(row, col): CellValue | undefined // raw value with local edits; undefined if not loaded
-    getRowId(row): string | number | undefined // id from fetchRows; undefined if not loaded
-    startEdit(row, col): void // no-op on non-editable cells
-    startHeaderEdit(col): void // no-op without onColumnRename
-    isEditing(): boolean // a cell or header is being edited, or an IME is composing
-    commitEdit(): boolean // false if the value was rejected; true if nothing was being edited
-    getLocalEdits(): CellEdit[] // uncommitted edits
-    clearLocalEdits(): void // after a successful save (also clears undo history)
-    undo(): void
-    redo(): void
-    invalidate(): void // drop the cache and refetch (keeps uncommitted edits)
+const save = async () => {
+    const edits = ref.current!.getLocalEdits()
+    // Edits hold row positions. getRowId turns them into ids.
+    await saveToServer(edits.map((e) => ({ id: ref.current!.getRowId(e.row), ...e })))
+    ref.current!.clearLocalEdits(edits) // keeps what was typed while saving
+    ref.current!.invalidate() // load the saved values
 }
 ```
 
-A selection of whole rows, whole columns or everything carries `kind: "rows"`, `"columns"` or `"all"`. Without `kind` it
-is a range of cells. When you change `columns`, you can call `setSelection` in the same event with the new positions.
+- `getRowId` knows only loaded rows. If edits may be far apart, keep the ids from `fetchRows` yourself.
+- **Changing the sort, filters, search or column order discards unsaved edits.** They are stored by position. Ask the
+  user first.
+- If saving can change the row order, set `readOnly` while you save.
 
-For a name box or formula bar, read `getActiveCell()` and `getCellValue()` in both `onActiveCellChange` and
-`onSelectionStats` (the latter also fires when rows arrive or are edited). `columnLetters(col)` turns a column index into
-`A`, `B`, … `AA`.
-
-## Editing and saving
-
-Edits are kept in the grid until you save them:
-
-1. Read `getLocalEdits()`.
-2. Turn each `row` into a real id with `getRowId(row)`.
-3. Save.
-4. Call `clearLocalEdits()`.
-
-`getRowId` only knows loaded rows. If edits may be far apart, keep the `ids` from `fetchRows` yourself.
-
-**Uncommitted edits can be discarded.** Edits are stored by position, so they are dropped, and the editor closes, when
-any of these change:
-
-- `sort`, `filters`, `search` or `queryKey`
-- the column names or their order
-
-Ask the user before applying such a change, and drop your own row → id map too. Changing a column's type, format or width
-is safe, and so is renaming a column from its header.
-
-Also:
-
-- Opening and closing an editor without changing the text writes nothing.
-- Edits on rows that were never loaded report `oldValue: null`. Undo removes the edit instead of writing `null`.
+The `ref` can also scroll, select, read values, start editing and undo.
+[All methods](https://lembryo.github.io/voxsheet/en/#handle)
 
 ## Keyboard and mouse
 
-On a Mac, Cmd works as well as Ctrl.
+Most keys work as in Excel. On a Mac, Cmd works as well as Ctrl.
 
-**Move**
+| key                        | action                                    |
+| -------------------------- | ----------------------------------------- |
+| Arrows, Tab, Enter         | move; add Shift to extend or go back      |
+| Ctrl+Arrow                 | edge of the data                          |
+| Type, F2, double-click     | edit                                      |
+| Ctrl+Enter                 | put the same value in every selected cell |
+| Delete                     | clear                                     |
+| Ctrl+D / Ctrl+R            | fill down / right                         |
+| Ctrl+C / X / V, Ctrl+Z / Y | copy, cut, paste, undo, redo              |
+| Ctrl+click                 | add a range, or remove it                 |
+| Shift+click a sort button  | sort by one more column                   |
+| Menu key, Shift+F10        | open the right-click menu                 |
 
-| key                   | action                                                       |
-| --------------------- | ------------------------------------------------------------ |
-| Arrows, Tab, Enter    | move (Shift+Tab goes left, Shift+Enter goes up)              |
-| Home / End            | start / end of the row                                       |
-| Ctrl+Home / End       | start / end of the sheet                                     |
-| PageUp / PageDown     | one screen                                                   |
-| Ctrl+Arrow            | edge of the data; end of the sheet if it meets unloaded rows |
-| Enter on the last row | ask for a new row and move to it (needs `onAppendRow`)       |
-
-**Select**
-
-| key                            | action                         |
-| ------------------------------ | ------------------------------ |
-| Shift+Arrow, Shift+click, drag | extend the selection           |
-| Ctrl+Shift+Arrow               | extend to the edge of the data |
-| Ctrl+click                     | add another range              |
-| Shift+Space / Ctrl+Space       | whole row / column             |
-| Ctrl+A                         | everything                     |
-| Enter / Tab in a range         | walk inside the range          |
-
-**Edit**
-
-| key                          | action                                    |
-| ---------------------------- | ----------------------------------------- |
-| Type, F2, double-click       | start editing (IME input works too)       |
-| Enter / Tab                  | commit and move                           |
-| Ctrl+Enter                   | put the same value in every selected cell |
-| Esc                          | cancel                                    |
-| Delete                       | clear the selection                       |
-| Backspace                    | empty the cell and start editing          |
-| Space                        | toggle a boolean                          |
-| Ctrl+D / Ctrl+R              | fill down / right                         |
-| Ctrl+;                       | today's date                              |
-| Ctrl+C / X / V               | copy / cut / paste                        |
-| Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z | undo, redo, redo                          |
-
-- Typing on a select, boolean or date cell opens the editor with the current value.
-- Tab at the end of a row leaves the grid. After tabbing in, press an arrow key to start.
-- Click a row number, a column header or the corner to select whole rows, columns or everything.
-- Drag selected column names, selected row numbers or the selection outline to move them (needs the callbacks).
-- Click the sort button to sort by one column (asc → desc → none). **Shift+click** adds a column to the sort. The `▾`
-  menu works the same way.
+[All keys](https://lembryo.github.io/voxsheet/en/#keyboard)
 
 ## Copy, paste and export
 
-**Copy and cut**
-
-- Copy writes **raw values**, so pasting back never turns a formatted number into text.
+- Copy takes the **raw values**, so `$99,000` is copied as `99000`.
 - Rows that are not loaded yet are fetched first.
-- Several ranges are copied together only when they share the same rows or columns. Otherwise only the last one is copied.
-- Cut clears the cells only after the copy succeeded. With `onCut`, clearing is up to you.
+- When a paste needs more rows, the grid calls `onAppendRow` and waits up to 5 seconds. Add the rows, then call
+  `invalidate()`.
+- The right-click menu saves the selection as CSV. A value that starts with `=` runs as a formula in Excel, so take care
+  with data from people you do not trust.
+- Paste, cut, Delete and autofill stop at 100,000 cells. Copy and export stop at 1,000,000.
 
-**Paste**
-
-- Paste starts at the top-left of the selection. If the selection is an exact multiple of the data, the data is repeated.
-- **If there are not enough rows, the grid asks for more.** It calls `onAppendRow(atRow, count)`, waits up to 5 seconds
-  for the rows, then pastes the rest. In your handler:
-    1. Create the rows and raise the count.
-    2. Call `invalidate()`. Without it, the grid keeps using the last `total`.
-    3. Do **not** change `queryKey`, or the pasted values may be lost.
-- Whatever still does not fit is skipped, and the user is told.
-
-If the row order changes while a cut or paste is waiting, nothing is written.
-
-**CSV export** is in the context menu. It saves the selection as `selection.csv` (UTF-8 with BOM).
-
-**Limits**
-
-| action                       | limit                                             |
-| ---------------------------- | ------------------------------------------------- |
-| paste, cut, Delete, autofill | refused above 100 000 cells                       |
-| copy, CSV export             | asks above 100 000 cells, refused above 1 000 000 |
-
-**Custom platform**
-
-- `platform.clipboard.writeText` must throw when it fails. Otherwise a cut would lose data.
-- `platform.notify` must return an id, and update the message when called again with the same `opts.id`. The grid closes
-  its "Preparing data…" message with `notify("success", "", { id, durationMs: 1 })`.
+[More](https://lembryo.github.io/voxsheet/en/#copy-paste)
 
 ## Styling
 
-Import `@lembryo/voxsheet/styles.css`, then override what you need **after** it. Classes start with `vox-` and variables
-with `--vox-`.
-
-Set the variables on `.vox-sheet`, **not** on `:root`:
+Set CSS variables on `.vox-sheet`, **not** on `:root`, after importing the grid's CSS.
 
 ```css
 .vox-sheet {
@@ -479,42 +270,16 @@ Set the variables on `.vox-sheet`, **not** on `:root`:
 }
 ```
 
-**Dark mode** follows the OS. Force it with `theme="light"` or `"dark"`. To change colors in dark mode, write them twice:
+Set the row height with props, not CSS. Scrolling depends on it.
 
-```css
-/* theme="dark" */
-.vox-sheet[data-vox-theme="dark"] {
-    --vox-color-accent: #7ee787;
-}
-
-/* the OS is dark */
-@media (prefers-color-scheme: dark) {
-    .vox-sheet:not([data-vox-theme="light"]) {
-        --vox-color-accent: #7ee787;
-    }
-}
-```
-
-**Row height, font size and the row-number width** are set with props (`rowHeight`, `density`, `rowHeaderWidth`), not
-CSS. Scrolling depends on them. For a custom font size, pass `--vox-font-size` through the `style` prop.
-
-**Edited cells** have no color by default. Set `--vox-color-dirty-bg` to highlight them, for example
-`rgba(212, 167, 44, 0.18)` on light and `rgba(187, 128, 9, 0.25)` on dark.
-
-**Toasts and the confirm dialog** are added to `document.body`, so the variables above do not reach them. Override their
-classes (`vox-toast`, `vox-modal`) instead.
+[Variables, dark mode and classes](https://lembryo.github.io/voxsheet/en/#styling)
 
 ## Limitations
 
-- **Columns are not virtualized.** Keep the column count moderate.
-- **Row height is fixed.** It does not grow with the content.
-- **Very tall sheets** go past the browser's height limit. The last row stays reachable, but a small drag of the
-  scrollbar moves further.
-- **Touch** can scroll, but selecting and filling need a mouse.
-- **Not available yet**: right-to-left layout, custom cell renderers, custom editors.
-- `labels` does not cover the `true` / `false` choices of boolean editors.
-
-The default wording and icons are exported as `DEFAULT_LABELS` and `DEFAULT_ICONS`.
+- All columns are drawn. Keep them to about 30.
+- Every row has the same height.
+- Touch can scroll, but not select or fill.
+- There are no custom cell renderers, custom editors or right-to-left layout yet.
 
 ## License
 

@@ -2,6 +2,12 @@
 ;(function () {
     "use strict"
 
+    // このファイルが付け足す文言。ページの言語（<html data-lang>）に合わせる。
+    var T =
+        document.documentElement.getAttribute("data-lang") === "ja"
+            ? { copy: "コピー", copied: "コピーしました", link: "このセクションへのリンク" }
+            : { copy: "Copy", copied: "Copied", link: "Link to this section" }
+
     // ---------- 言語スイッチャ（/ja ↔ /en） ----------
     // 現在ページの言語を記憶（ルートの振り分けやデモが参照する）。
     try {
@@ -31,17 +37,23 @@
     var backdrop = document.getElementById("backdrop")
     var menuToggle = document.getElementById("menuToggle")
 
+    function setMenu(open) {
+        sidebar.classList.toggle("open", open)
+        backdrop.classList.toggle("show", open)
+        menuToggle.setAttribute("aria-expanded", String(open))
+    }
     function closeMenu() {
-        sidebar.classList.remove("open")
-        backdrop.classList.remove("show")
+        setMenu(false)
     }
-    if (menuToggle) {
-        menuToggle.addEventListener("click", function () {
-            sidebar.classList.toggle("open")
-            backdrop.classList.toggle("show")
-        })
-    }
-    if (backdrop) backdrop.addEventListener("click", closeMenu)
+    menuToggle.addEventListener("click", function () {
+        setMenu(!sidebar.classList.contains("open"))
+    })
+    backdrop.addEventListener("click", closeMenu)
+    document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape" || !sidebar.classList.contains("open")) return
+        closeMenu()
+        menuToggle.focus()
+    })
 
     // ---------- サイドバーのグループ折りたたみ ----------
     var groupTitles = document.querySelectorAll(".sidebar .group-title")
@@ -68,15 +80,15 @@
         var btn = document.createElement("button")
         btn.className = "copy-btn"
         btn.type = "button"
-        btn.textContent = "コピー"
+        btn.textContent = T.copy
         btn.addEventListener("click", function () {
             var code = pre.querySelector("code")
             var text = code ? code.textContent : pre.textContent
             navigator.clipboard.writeText(text).then(function () {
-                btn.textContent = "コピーしました"
+                btn.textContent = T.copied
                 btn.classList.add("copied")
                 setTimeout(function () {
-                    btn.textContent = "コピー"
+                    btn.textContent = T.copy
                     btn.classList.remove("copied")
                 }, 1500)
             })
@@ -85,33 +97,33 @@
     })
 
     // ---------- 見出しにアンカーリンクを付与 ----------
+    // 節の最初の見出しは節の id を指す。2 つ目以降は HTML で付けた見出し自身の id を指す
+    //（どれも節の id にすると、id が重複し、右 TOC で同時に光ってしまう）。
+    var headings = []
     document.querySelectorAll(".content h2, .content h3").forEach(function (h) {
         var section = h.closest("section")
         var id = h.id || (section && section.id)
         if (!id) return
-        if (!h.id) h.id = id
+        // アンカー記号(#)を足す前に、右 TOC で使う文字を取っておく
+        headings.push({ el: h, id: id, section: section.id, text: h.textContent.trim() })
         var a = document.createElement("a")
         a.className = "anchor-h"
         a.href = "#" + id
         a.textContent = "#"
-        a.setAttribute("aria-label", "このセクションへのリンク")
+        a.setAttribute("aria-label", T.link)
         h.appendChild(a)
     })
 
     // ---------- 右TOCを見出しから生成 ----------
     var tocList = document.getElementById("tocList")
-    var headings = Array.prototype.slice.call(document.querySelectorAll(".content h2, .content h3"))
     var tocLinks = []
     headings.forEach(function (h) {
-        var id = h.id
-        if (!id) return
         var li = document.createElement("li")
-        li.className = h.tagName === "H3" ? "lvl-3" : "lvl-2"
+        li.className = h.el.tagName === "H3" ? "lvl-3" : "lvl-2"
         var a = document.createElement("a")
-        a.href = "#" + id
-        // アンカー記号(#)を除いたテキスト
-        a.textContent = h.firstChild ? h.firstChild.textContent.trim() : h.textContent.trim()
-        a.setAttribute("data-target", id)
+        a.href = "#" + h.id
+        a.textContent = h.text
+        a.setAttribute("data-target", h.id)
         li.appendChild(a)
         tocList.appendChild(li)
         tocLinks.push(a)
@@ -122,40 +134,57 @@
         document.querySelectorAll(".sidebar a[href^='#']"),
     )
 
-    function setActive(id) {
+    var toc = document.getElementById("toc")
+    var active = null
+    function setActive(h) {
+        if (h === active) return
+        active = h
         tocLinks.forEach(function (a) {
-            a.classList.toggle("active", a.getAttribute("data-target") === id)
+            a.classList.toggle("active", a.getAttribute("data-target") === h.id)
         })
+        // 左のメニューには節しか無いので、小見出しを読んでいる間も節を光らせる
         sidebarLinks.forEach(function (a) {
-            a.classList.toggle("active", a.getAttribute("href") === "#" + id)
+            a.classList.toggle("active", a.getAttribute("href") === "#" + h.section)
         })
-        // アクティブなTOC項目を可視域へ
-        var activeToc = tocList.querySelector("a.active")
-        if (activeToc && activeToc.scrollIntoView) {
-            // 過剰スクロールを避けるため nearest 指定
-            activeToc.scrollIntoView({ block: "nearest" })
-        }
+        // アクティブな TOC 項目を可視域へ。scrollIntoView は本文のスクロールまで動かすことがあるので使わない
+        var link = tocList.querySelector("a.active")
+        var linkBox = link.getBoundingClientRect()
+        var tocBox = toc.getBoundingClientRect()
+        if (linkBox.top < tocBox.top) toc.scrollTop += linkBox.top - tocBox.top
+        else if (linkBox.bottom > tocBox.bottom) toc.scrollTop += linkBox.bottom - tocBox.bottom
     }
 
-    if ("IntersectionObserver" in window && headings.length) {
-        var visible = {}
-        var observer = new IntersectionObserver(
-            function (entries) {
-                entries.forEach(function (entry) {
-                    visible[entry.target.id] = entry.isIntersecting
-                })
-                // 表示中の見出しのうち最も上のものをアクティブにする
-                for (var i = 0; i < headings.length; i++) {
-                    if (visible[headings[i].id]) {
-                        setActive(headings[i].id)
-                        break
-                    }
-                }
-            },
-            { rootMargin: "-70px 0px -70% 0px", threshold: 0 },
-        )
+    // 画面の上端（ヘッダの少し下）をまたいだ最後の見出しを、いま読んでいる場所とみなす。
+    function updateActive() {
+        var line = 140
+        var current = headings[0]
         headings.forEach(function (h) {
-            observer.observe(h)
+            if (h.el.getBoundingClientRect().top <= line) current = h
+        })
+        // 一番下まで来ると、末尾の節は上端まで届かない。リンクで飛んだ先か、最後の見出しを選ぶ
+        var root = document.documentElement
+        if (window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
+            var below = headings.slice(headings.indexOf(current) + 1)
+            current =
+                below.filter(function (h) {
+                    return "#" + h.id === location.hash
+                })[0] ||
+                below.pop() ||
+                current
+        }
+        setActive(current)
+    }
+    var queued = false
+    function queueUpdate() {
+        if (queued) return
+        queued = true
+        requestAnimationFrame(function () {
+            queued = false
+            updateActive()
         })
     }
+    window.addEventListener("scroll", queueUpdate, { passive: true })
+    window.addEventListener("resize", queueUpdate)
+    window.addEventListener("hashchange", queueUpdate)
+    updateActive()
 })()

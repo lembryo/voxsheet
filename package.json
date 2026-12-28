@@ -1,6 +1,6 @@
 {
     "name": "@lembryo/voxsheet",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Virtual-scrolling React spreadsheet / data grid for millions of rows — Excel-like selection, editing, autofill, clipboard, and column resize, with host-controlled (server-driven) sort, filter, and search. TypeScript-first, MIT.",
     "license": "MIT",
     "author": "mao <mao.lembryo@gmail.com>",
@@ -11,9 +11,14 @@
     "types": "./dist/index.d.ts",
     "exports": {
         ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js",
-            "require": "./dist/index.cjs"
+            "import": {
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.js"
+            },
+            "require": {
+                "types": "./dist/index.d.cts",
+                "default": "./dist/index.cjs"
+            }
         },
         "./styles.css": "./dist/voxsheet.css"
     },
@@ -27,7 +32,7 @@
     ],
     "scripts": {
         "dev": "vite build --watch",
-        "build": "vite build && tsc -p tsconfig.build.json",
+        "build": "vite build && tsc -p tsconfig.build.json && node scripts/fix-types.mjs",
         "lint": "eslint src",
         "typecheck": "tsc -p tsconfig.json --noEmit",
         "test": "vitest run",

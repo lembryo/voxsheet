@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-    cellInRects,
-    isFullColRect,
-    isFullRowRect,
-    normalizeRect,
-    rowsInRects,
-    totalCellCount,
-} from "./range"
+import { cellInRects, disjointRects, normalizeRect, totalCellCount } from "./range"
 
 describe("range helpers", () => {
     it("normalizes a selection dragged in any direction", () => {
@@ -28,20 +21,23 @@ describe("range helpers", () => {
         expect(cellInRects(rects, 2, 0)).toBe(false)
     })
 
-    it("detects whole-row and whole-column ranges", () => {
-        expect(isFullRowRect({ r1: 3, r2: 4, c1: 0, c2: 9 }, 10)).toBe(true)
-        expect(isFullRowRect({ r1: 3, r2: 4, c1: 1, c2: 9 }, 10)).toBe(false)
-        expect(isFullColRect({ r1: 0, r2: 99, c1: 2, c2: 2 }, 100)).toBe(true)
-        expect(isFullColRect({ r1: 1, r2: 99, c1: 2, c2: 2 }, 100)).toBe(false)
-    })
-
-    it("lists the union of rows in ascending order", () => {
-        expect(
-            rowsInRects([
-                { r1: 4, r2: 5, c1: 0, c2: 0 },
-                { r1: 1, r2: 4, c1: 1, c2: 1 },
-            ]),
-        ).toEqual([1, 2, 3, 4, 5])
+    it("splits overlapping ranges so that no cell is counted twice", () => {
+        const rects = [
+            { r1: 1, r2: 3, c1: 1, c2: 3 },
+            { r1: 0, r2: 4, c1: 2, c2: 2 },
+            { r1: 2, r2: 2, c1: 0, c2: 5 },
+            { r1: 1, r2: 3, c1: 1, c2: 3 },
+        ]
+        const cells = new Set<string>()
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) if (cellInRects(rects, r, c)) cells.add(`${r}:${c}`)
+        }
+        const parts = disjointRects(rects)
+        expect(totalCellCount(parts)).toBe(cells.size)
+        for (const cell of cells) {
+            const [r, c] = cell.split(":").map(Number)
+            expect(parts.filter((part) => cellInRects([part], r!, c!)).length).toBe(1)
+        }
     })
 
     it("counts cells, including overlapping and unloaded ones", () => {

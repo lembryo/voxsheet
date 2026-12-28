@@ -171,6 +171,33 @@ describe("useEditBuffer", () => {
         expect(onDirtyChange).toHaveBeenLastCalledWith(false)
     })
 
+    it("keeps what was typed or reverted while the edits were being saved", () => {
+        const { hook, onDirtyChange } = setup()
+        const edit = (row: number, newValue: CellValue) =>
+            act(() =>
+                hook.result.current.applyEdits(
+                    [{ row, col: 0, oldValue: base(row, 0), newValue }],
+                    base,
+                ),
+            )
+        for (const row of [0, 1, 2]) edit(row, "saved")
+        const saved = hook.result.current.getLocalEdits()
+        edit(1, "typed later")
+        edit(2, base(2, 0))
+        edit(3, "new")
+        act(() => hook.result.current.clear(saved))
+        expect(hook.result.current.getLocalEdits().sort((a, b) => a.row - b.row)).toEqual([
+            { row: 1, col: 0, oldValue: "saved", newValue: "typed later" },
+            { row: 2, col: 0, oldValue: "saved", newValue: "base 2 0" },
+            { row: 3, col: 0, oldValue: "base 3 0", newValue: "new" },
+        ])
+        expect(hook.result.current.canUndo()).toBe(false)
+        expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+        // 保存した値に戻せば、未保存ではなくなる。
+        edit(1, "saved")
+        expect(hook.result.current.isDirty(1, 0)).toBe(false)
+    })
+
     it("ignores an empty edit list (no undo step, no dirty change)", () => {
         const { hook, onDirtyChange } = setup()
         act(() => hook.result.current.applyEdits([], base))

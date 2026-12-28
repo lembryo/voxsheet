@@ -8,7 +8,13 @@ export const defaultAlign = (type: ColumnType | undefined): ColumnAlign => {
     return "left"
 }
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+/** 時刻の無い ISO の日付。Date は UTC の 0 時と解釈する。 */
+const DATE_ONLY = /^\d{4}(-\d{2}){1,2}$/
+/** 日付とみなす文字列。Date は "item 5" のような文字列まで日付と解釈するので、先に絞り込む。 */
+const DATE_LIKE = /^\d{4}[-/]\d{1,2}([-/]\d{1,2})?([T ].*)?$/
+const YEAR_MONTH_DAY = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/
+/** 時差の指定（Z や +09:00）が付いた日時。 */
+const WITH_OFFSET = /[T ]\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i
 
 /** 利用者の時刻帯での日付を YYYY-MM-DD にする。 */
 const toLocalIsoDate = (d: Date): string =>
@@ -18,11 +24,23 @@ const toLocalIsoDate = (d: Date): string =>
         String(d.getDate()).padStart(2, "0"),
     ].join("-")
 
-/** epoch ミリ秒(number)または ISO 文字列を Date に変換する（失敗時 null）。 */
+/** epoch ミリ秒(number)または日付の文字列を Date に変換する（失敗時 null）。 */
 const toDate = (value: CellValue): Date | null => {
-    if (value === null || value === "") return null
-    const d = typeof value === "number" ? new Date(value) : new Date(String(value))
+    if (typeof value === "string" ? !DATE_LIKE.test(value) : typeof value !== "number") return null
+    const d = new Date(value as string | number)
     return Number.isNaN(d.getTime()) ? null : d
+}
+
+/** 日付の文字列を epoch ミリ秒にする。日付だけなら利用者の時刻帯の 0 時。読めなければ null。 */
+const toEpoch = (text: string): number | null => {
+    const s = text.trim()
+    const parts = YEAR_MONTH_DAY.exec(s)
+    if (!parts) return null
+    if (parts[0] !== s) return toDate(s)?.getTime() ?? null
+    const [year, month, day] = parts.slice(1).map(Number) as [number, number, number]
+    const d = new Date(year, month - 1, day)
+    // 2 月 31 日のような無い日付は、別の日に読み替えずに断る。
+    return d.getMonth() === month - 1 && d.getDate() === day ? d.getTime() : null
 }
 
 // Intl フォーマッタは生成コストが高いので、options のシリアライズをキーにキャッシュする
@@ -54,12 +72,16 @@ export const findSelectOption = (
 }
 
 /**
- * date 列のエディタ（input[type="date"]）に渡す初期文字列。ISO 文字列は日付部分を、
- * epoch ミリ秒は利用者の時刻帯の YYYY-MM-DD へ正規化する（日付として解釈できない値は空文字）。
+ * date 列のエディタ（input[type="date"]）に渡す初期文字列。文字列は日付部分を、epoch ミリ秒と
+ * 時差つきの日時は利用者の時刻帯の日付を YYYY-MM-DD にする（日付と読めない値は空文字）。
  */
 export const toDateInputValue = (value: CellValue): string => {
-    if (value === null) return ""
-    if (typeof value === "string") return value.slice(0, 10)
+    if (typeof value === "string" && !WITH_OFFSET.test(value)) {
+        const [, year, month, day] = YEAR_MONTH_DAY.exec(value) ?? []
+        return year && month && day
+            ? `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`
+            : ""
+    }
     const d = toDate(value)
     return d ? toLocalIsoDate(d) : ""
 }
@@ -98,6 +120,8 @@ export const formatCellValue = (value: CellValue, column: Column, row: number): 
 
     switch (column.type) {
         case "boolean":
+            // 真偽値として読めなかった入力は文字列のまま残る。✓ にすると入力ミスに気付けない。
+            if (typeof value === "string") return value
             return value ? "✓" : ""
         case "date": {
             // 既定は YYYY-MM-DD（ISO のまま表示できる場合はそれを優先）
@@ -136,11 +160,13 @@ const parseNumber = (text: string): number | null => {
  * 編集の生入力文字列を列の型に応じた CellValue へパースする。
  * パースできない場合は raw（文字列）を返し、検証はホスト/列 validate に委ねる。
  * select は options の実値（String 化一致）へ解決し、一致しなければ raw を返す。
+ * current は入れる先のいまの値。epoch ミリ秒の日付なら、同じ形式で返す。
  */
 export const parseInputValue = (
     raw: string,
     type: ColumnType | undefined,
     options?: SelectOption[],
+    current?: CellValue,
 ): CellValue => {
     if (raw === "") return type === "string" || type === undefined ? "" : null
     switch (type) {
@@ -154,7 +180,7 @@ export const parseInputValue = (
         }
         case "date":
             // 日付は ISO 文字列のまま保持する（解釈は表示側）。
-            return raw
+            return typeof current === "number" ? (toEpoch(raw) ?? raw) : raw
         case "select": {
             const option = findSelectOption(options, raw)
             return option ? option.value : raw
@@ -167,9 +193,16 @@ export const parseInputValue = (
 /**
  * クリップボード（コピー/カット）用の生値文字列。整形（通貨等）を通すと同一グリッドへの
  * 再ペーストで型が崩れるため、コピーは常に raw 値をシリアライズする。
+ * epoch ミリ秒の日付だけは、ほかのアプリでも読めるように日付の文字列にする（時刻は失わない）。
  */
-export const cellToClipboardText = (value: CellValue): string => {
+export const cellToClipboardText = (value: CellValue, type?: ColumnType): string => {
     if (value === null) return ""
+    if (type === "date" && typeof value === "number") {
+        const d = toDate(value)
+        if (!d) return String(value)
+        const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() === value
+        return midnight ? toLocalIsoDate(d) : d.toISOString()
+    }
     if (typeof value === "boolean") return value ? "true" : "false"
     return String(value)
 }

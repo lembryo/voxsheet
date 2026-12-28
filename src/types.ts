@@ -8,6 +8,7 @@ import type {
 /**
  * セル値。JSON シリアライズ可能な型に限定する。
  * - 日付は ISO 8601 文字列（推奨）または epoch ミリ秒で運び、列 type='date' で解釈する。
+ *   いまの値が epoch ミリ秒のセルに日付を入れると、epoch ミリ秒で返す。
  * - null は SQL NULL を表現し、空文字 "" と区別する。
  */
 export type CellValue = string | number | boolean | null
@@ -212,12 +213,16 @@ export type VoxLabels = {
     selectionTooLarge: string
     /** 貼り付けが表の外にはみ出して一部が貼れなかったときの通知文言。 */
     pasteClipped: string
-    /** 複数の範囲を選んだまま切り取ろうとしたとき（onCut を渡しているときだけ） */
+    /** 1 つにまとめられない複数の範囲を切り取ろうとしたとき（onCut があれば複数の範囲すべて） */
     cutMultipleRanges: string
     /** validate が false を返したとき・日付が途中までしか入っていないとき */
     invalidValue: string
     /** クリップボードに書けなかったとき */
     copyFailed: string
+    /** メニューから貼り付けられなかったとき・貼り付けるための行の追加に失敗したとき */
+    pasteFailed: string
+    /** CSV を保存できなかったとき */
+    exportFailed: string
     /** 待っている間に並べ替えや絞り込みが変わり、操作を取りやめたとき */
     changedWhileWaiting: string
 }
@@ -281,8 +286,11 @@ export type VoxSheetHandle = {
     commitEdit: () => boolean
     /** 未コミット編集の取り出し */
     getLocalEdits: () => CellEdit[]
-    /** コミット後にローカル編集と Undo/Redo をクリア */
-    clearLocalEdits: () => void
+    /**
+     * コミット後にローカル編集と Undo/Redo をクリアする。保存した編集（getLocalEdits の戻り値）を
+     * 渡すと、保存を待つ間に入力された分は未コミットのまま残す。
+     */
+    clearLocalEdits: (saved?: CellEdit[]) => void
     undo: () => void
     redo: () => void
     /** キャッシュ破棄＋再取得（queryKey を使わない明示リフレッシュ） */
@@ -333,6 +341,10 @@ export type VoxSheetProps = {
     theme?: "light" | "dark" | "system"
     className?: string
     style?: CSSProperties
+    /** 読み上げソフトに伝える表の名前。 */
+    "aria-label"?: string
+    /** 表の名前になる要素の id。aria-label より優先される。 */
+    "aria-labelledby"?: string
 
     // --- 振る舞い（controlled ドメイン状態） ---
     /** 編集 UI 無効（コピー・選択・ナビは可）。 */

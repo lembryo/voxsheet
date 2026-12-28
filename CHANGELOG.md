@@ -1,5 +1,63 @@
 # @lembryo/voxsheet
 
+## 1.6.0
+
+### New
+
+- **Typing while saving is safe.** `clearLocalEdits(saved)` keeps what changed after you read the edits.
+- **Dates given as epoch milliseconds stay that way** when they are edited or pasted over.
+- **CSV gets column names** when whole columns, or everything, is exported.
+- **Enter on the last row** also adds a row when it finishes an edit. Text typed while waiting goes into the new row.
+- **Dragging keeps scrolling** while the pointer rests at an edge.
+- **The menu key and Shift+F10** open the right-click menu.
+- **`aria-label` and `aria-labelledby`** name the grid for screen readers.
+- **TypeScript `node16` / `nodenext`** projects find the types.
+- New labels: `pasteFailed`, `exportFailed`.
+
+### Changed behavior
+
+Selecting and editing:
+
+- Ctrl+click on a selected range removes it, unless it is the only one.
+- Switching to another window or tab no longer finishes an edit. Moving elsewhere in the page still does. In tests, call
+  `input.blur()` instead of `fireEvent.blur(input)`.
+- Ranges that cannot be copied together can no longer be cut. The other ranges used to be lost.
+- Delete leaves `null` cells alone.
+- "Insert row" and "Insert column" use the edge of the selection, not the clicked cell.
+
+Display and data:
+
+- Boolean columns show text that is not a boolean.
+- Only text that starts with a year and a month is formatted as a date.
+- Epoch dates are copied as `2024-01-31`, or in ISO form when they have a time.
+- `invalidate()` keeps the last row count until the answer arrives.
+- Cell text is now inside `<span class="vox-cell-text">`. The unused `--vox-color-row-stripe` is gone.
+
+### Fixed
+
+Losing data:
+
+- Double-clicking inside an open editor threw away the typed text.
+- An edit could be written to a row that no longer exists.
+- Copy, cut and export could write blanks when the server returned too few rows.
+- Line breaks were lost when a value was edited.
+- A rejected choice closed the dropdown.
+
+Display and loading:
+
+- Long right-aligned numbers hid their first digits.
+- Added rows sometimes did not load, and `invalidate()` could use an old `fetchRows`.
+- Renaming or resizing a column could hit the wrong one when `columns` changed.
+- Overlapping ranges were counted twice in the totals.
+- Server rendering caused a hydration mismatch.
+
+Keyboard and clipboard:
+
+- Japanese input: Enter could finish an edit too early in Safari, and the text was misplaced over frozen columns.
+- AltGr characters, and Option characters on a Mac, did not start editing.
+- Copying failed when the browser refused the newer method. It now tries the older one.
+- Failed pastes from the menu and failed exports were not reported.
+
 ## 1.5.0
 
 ### Minor Changes

@@ -57,7 +57,7 @@
             "description": "仮想スクロールで数百万行を滑らかに描画する React 製スプレッドシート／データグリッドコンポーネント。Excel 風の選択・編集・オートフィル・コピー＆ペースト・列リサイズ、サーバ駆動のソート／フィルタ／検索に対応。",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Web",
-            "softwareVersion": "1.5.0",
+            "softwareVersion": "1.6.0",
             "programmingLanguage": "TypeScript",
             "url": "https://lembryo.github.io/voxsheet/",
             "downloadUrl": "https://www.npmjs.com/package/@lembryo/voxsheet",
@@ -82,11 +82,11 @@
 </head>
 <body>
 <header class="site-header">
-    <button aria-label="メニュー" class="menu-toggle" id="menuToggle">☰</button>
+    <button aria-controls="sidebar" aria-expanded="false" aria-label="メニュー" class="menu-toggle" id="menuToggle">☰</button>
     <a class="brand" href="./">
         <span class="logo">V</span>
         <span>voxsheet</span>
-        <span class="ver">v1.5.0</span>
+        <span class="ver">v1.6.0</span>
     </a>
     <span class="spacer"></span>
     <div class="lang-switch">
@@ -235,7 +235,7 @@
                     <li><strong>TypeScript ファースト・外部 CSS 不使用・peer 依存</strong> — 既存のビルドやテーマに溶け込みやすい。
                     </li>
                 </ul>
-                <h3>競合との違い</h3>
+                <h3 id="comparison">競合との違い</h3>
                 <p>voxsheet
                     が標準提供する機能には、他の主要グリッドでは有償プランや別ライセンスが必要なものがあります（下表は代表例。各製品のライセンスは変わり得るため、採用前に最新の条件を確認してください）。</p>
                 <div class="table-wrap">
@@ -288,6 +288,8 @@
                 </p>
                 <pre data-lang="ts"><code>import { VoxSheet } from "@lembryo/voxsheet"
 import "@lembryo/voxsheet/styles.css"</code></pre>
+                <p>ESM と CommonJS の両方で使えます。1.6.0 からは、TypeScript の <code>moduleResolution</code> が
+                    <code>"node16"</code> / <code>"nodenext"</code> でも型を読み込めます。</p>
             </section>
 
             <section id="quickstart">
@@ -332,20 +334,22 @@ export function App() {
     )
 
     return (
-        &lt;VoxSheet
-            columns={columns}
-            totalRows={total}
-            fetchRows={fetchRows}
-            sort={sort}
-            onSortChange={setSort}
-        /&gt;
+        // グリッドは親要素いっぱいに広がるので、高さが無いと何も見えない。
+        &lt;div style={{ height: 600 }}&gt;
+            &lt;VoxSheet
+                columns={columns}
+                totalRows={total}
+                fetchRows={fetchRows}
+                sort={sort}
+                onSortChange={setSort}
+            /&gt;
+        &lt;/div&gt;
     )
 }</code></pre>
                 <div class="note">
                     <div class="note-title">ポイント</div>
                     ヘッダのボタンは<strong>対応するコールバックを渡したときだけ表示</strong>されます。たとえばソートボタンは
-                    <code>onSortChange</code> を渡したときのみ現れます。<br />
-                    グリッドは親要素の高さいっぱいに広がります（<code>height: 100%</code>）。親要素に高さを与えてください。
+                    <code>onSortChange</code> を渡したときのみ現れます。
                 </div>
             </section>
 
@@ -392,7 +396,8 @@ export function App() {
                 <ul class="bullets">
                     <li>日付は <strong>ISO 8601 文字列</strong>（推奨）または epoch ミリ秒で運び、列 <code>type:
                         "date"</code> で解釈します。<code>"2024-01-31"</code> のような日付だけの文字列は、どの地域でもその日付のまま表示します。epoch
-                        ミリ秒は利用者の時刻帯の日付になります。
+                        ミリ秒は利用者の時刻帯の日付になります。epoch ミリ秒が入っているセルに日付を入力したり貼り付けたりすると、epoch
+                        ミリ秒で保存します（1.6.0 で対応）。
                     </li>
                     <li><code>null</code> は SQL の NULL を表し、空文字 <code>""</code> と区別されます。</li>
                 </ul>
@@ -481,7 +486,7 @@ export function App() {
 
             <section id="column">
                 <h2>列定義</h2>
-                <h3 style="margin-top:8px">Column</h3>
+                <h3 id="column-props" style="margin-top:8px">Column</h3>
                 <p>列メタデータ。<code>type</code> が描画・編集・比較・オートフィルを駆動します。表示/非表示は配列から除外して表現します（controlled）。
                 </p>
                 <div class="table-wrap">
@@ -560,7 +565,7 @@ export function App() {
                         </tbody>
                     </table>
                 </div>
-                <h3>select（ドロップダウン）列</h3>
+                <h3 id="column-select">select（ドロップダウン）列</h3>
                 <p><code>type: "select"</code> と <code>options</code> を宣言すると、セルは一致する option の
                     <code>label</code>（無ければ実値）を表示し、編集はドロップダウンになります（選択で即コミット）。
                     空の項目を選ぶと <code>null</code> になります。セル上で文字キーを押すとドロップダウンが開きます（打った文字は入りません）。
@@ -579,7 +584,7 @@ export function App() {
         ],
     },
 ]</code></pre>
-                <h3>折り返すセル</h3>
+                <h3 id="column-wrap">折り返すセル</h3>
                 <p><code>wrap: true</code> にすると、長い値を折り返し、改行もセルの中で表示します。行の高さは変わらないので、入りきらない行は隠れます。複数行を見せたいときは
                     <code>rowHeight</code> を大きくしてください。文字列の列では編集欄も複数行になり、<kbd>Alt</kbd>+<kbd>Enter</kbd>
                     で改行できます。</p>
@@ -600,8 +605,8 @@ export function App() {
 { name: "salary", type: "number",
   format: { kind: "number", options: { style: "currency", currency: "JPY" } } }
 
-// 関数で完全カスタム
-{ name: "status", format: (v) =&gt; (v === 1 ? "有効" : "無効") }</code></pre>
+// 関数で完全カスタム（読み込み中の行などでは null も渡る）
+{ name: "status", format: (v) =&gt; (v === null ? "" : v === 1 ? "有効" : "無効") }</code></pre>
                 <ul class="bullets">
                     <li>関数の <code>format</code> には <code>null</code> も渡ります（読み込み中の行も <code>null</code>）。
                     </li>
@@ -611,10 +616,16 @@ export function App() {
                         でもどの時刻帯でもその日付のまま表示します。<code>timeZone</code> の指定は要りません（この形の文字列では無視します）。
                     </li>
                     <li><code>format</code> が無いときの表示: boolean は <code>true</code> で ✓・<code>false</code>
-                        で空欄、date
+                        で空欄（文字列はそのまま）、date
                         は文字列ならそのまま・epoch ミリ秒なら利用者の時刻帯の <code>YYYY-MM-DD</code>。
                     </li>
-                    <li>整形は表示だけです。コピーやエクスポートは整形前の値を書き出します。</li>
+                    <li><code>date</code> 列で <code>{ kind: "date" }</code>
+                        が効くのは、epoch ミリ秒と、年月で始まる文字列（<code>2024-01-31</code>・<code>2024/1/31</code>・時刻付きの
+                        ISO 形式）です。ほかの文字列はそのまま表示します。
+                    </li>
+                    <li>整形は表示だけです。コピーやエクスポートは整形前の値を書き出します。ただし <code>date</code> 列の epoch
+                        ミリ秒は<a href="#copy-paste">文字にして書き出します</a>。
+                    </li>
                 </ul>
             </section>
 
@@ -635,7 +646,7 @@ export function App() {
             <section id="props-data">
                 <h2>Props リファレンス</h2>
                 <p><code>VoxSheetProps</code> をカテゴリ別に示します。</p>
-                <h3 style="margin-top:10px">データ</h3>
+                <h3 id="props-data-list" style="margin-top:10px">データ</h3>
                 <div class="table-wrap">
                     <table class="param-table">
                         <thead>
@@ -766,6 +777,16 @@ export function App() {
                             <td>ルート要素のインラインスタイル。グリッドが書き込む <code>--vox-row-height</code> /
                                 <code>--vox-font-size</code> / <code>--vox-row-header-width</code> より後に適用されます。
                             </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">aria-label</span><span class="opt">任意</span></td>
+                            <td class="ptype">string</td>
+                            <td>読み上げソフト向けの、表の名前。1.6.0 で対応。</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">aria-labelledby</span><span class="opt">任意</span></td>
+                            <td class="ptype">string</td>
+                            <td>表の名前になる要素の id（近くの見出しなど）。1.6.0 で対応。</td>
                         </tr>
                         </tbody>
                     </table>
@@ -1009,7 +1030,7 @@ export function App() {
                         <tr>
                             <td><span class="pname">onAppendRow</span></td>
                             <td class="ptype">(atRow: number, count?: number) =&gt; void | Promise&lt;void&gt;</td>
-                            <td>行追加の要求。最下行での Enter は <code>count = 1</code>、貼り付けが最終行を超えたときは不足行数（readOnly
+                            <td>行追加の要求。最下行での Enter（1.6.0 からは編集を確定する Enter も）は <code>count = 1</code>、貼り付けが最終行を超えたときは不足行数（readOnly
                                 では呼ばれない）。戻り値（Promise なら完了）を待ち、さらに総行数が増えるのを最大 5 秒待ちます。Enter
                                 なら新しい行へ移り、貼り付けなら残りを貼ります。失敗すると <code>onError</code> に
                                 <code>phase: "commit"</code> が届きます。
@@ -1020,7 +1041,7 @@ export function App() {
                             <td class="ptype">(atRow: number, pos: "above" | "below") =&gt; void</td>
                             <td>
                                 行挿入要求。指定するとコンテキストメニューに「上に挿入／下に挿入」が出ます（<code>atRow</code>
-                                はアクティブセルの行）。
+                                は、上なら選択範囲の一番上の行、下なら一番下の行）。
                             </td>
                         </tr>
                         <tr>
@@ -1061,7 +1082,7 @@ export function App() {
                         <tr>
                             <td><span class="pname">onError</span></td>
                             <td class="ptype">(err, ctx: { phase: "fetch" | "commit" | "clipboard" }) =&gt; void</td>
-                            <td><code>"fetch"</code> は行の取得、<code>"clipboard"</code> はコピー・貼り付け・CSV 書き出し、<code>"commit"</code>
+                            <td><code>"fetch"</code> は行の取得、<code>"clipboard"</code> はコピー・貼り付け・CSV 書き出し（通知も出ます）、<code>"commit"</code>
                                 は <code>onAppendRow</code> の失敗（例外か reject）。保存はホストの仕事なので、保存の失敗では呼ばれません。検証での却下でも呼ばれません。取得失敗時は再試行ボタン付きの
                                 エラーオーバーレイも内蔵表示。すでに行が表示されている場合は、代わりに小さな再試行バーを出し
                                 失敗したチャンクだけ取り直します。
@@ -1083,7 +1104,7 @@ export function App() {
 
 &lt;VoxSheet columns={columns} totalRows={total} fetchRows={fetchRows}
     sort={sort} onSortChange={setSort} /&gt;</code></pre>
-                <h3>並べ替え方式（sortModes）</h3>
+                <h3 id="sort-modes">並べ替え方式（sortModes）</h3>
                 <p>
                     同じ列でも「テキストとして」か「数値として」かで並べ替え結果が変わる場合があります。<code>Column.sortModes</code>
                     を指定するとヘッダに小さな <code>▾</code> ピッカーが出て、選んだ方式 id が <code>SortSpec.mode</code>
@@ -1139,7 +1160,8 @@ type FilterSpec = { column: string; operator: FilterOperator; value?: CellValue 
                     <code>--vox-color-dirty-bg</code> を上書きします）。Undo は 200 操作まで戻せます。キーやメニューからの Undo/Redo
                     では、変わったセルを選んで見える位置へスクロールします。ホストは任意のタイミングで
                     <code>getLocalEdits()</code> を読み、各 <code>row</code> を <code>getRowId(row)</code>
-                    で安定 ID に解決し、永続化後に <code>clearLocalEdits()</code> を呼びます。<code>getRowId</code>
+                    で安定 ID に解決し、永続化後に、同じ配列を渡して <code>clearLocalEdits(edits)</code>
+                    を呼びます。保存中に入力された編集は残ります（引数は 1.6.0 で対応）。Undo の履歴はどちらの場合も消えます。<code>getRowId</code>
                     が分かるのは読み込み済みの行だけです。離れた行の編集も保存するなら、<code>fetchRows</code>
                     で受け取った <code>ids</code> をホスト側でも覚えておいてください。
                 </p>
@@ -1149,7 +1171,8 @@ async function save() {
     const edits = ref.current!.getLocalEdits()  // CellEdit[]
     // row → 安定 ID へ解決して PATCH 等で永続化
     await commitToServer(edits.map((e) =&gt; ({ ...e, id: ref.current!.getRowId(e.row) })))
-    ref.current!.clearLocalEdits()               // 成功後にクリア
+    // 保存した分だけをクリアする（その間に変わったセルは残る）
+    ref.current!.clearLocalEdits(edits)
 }
 
 &lt;VoxSheet ref={ref} ... onDirtyChange={setDirty} /&gt;</code></pre>
@@ -1164,7 +1187,7 @@ async function save() {
                     の直接入力にも対応します（セル上で変換を始めると確定文字列で編集開始）。直接入力・IME
                     で開いたときはキャレットが入力済み文字の後ろに置かれます（全選択して開くのは <kbd>F2</kbd>
                     とダブルクリックのときだけ）。</p>
-                <p>エディタを開いて、文字を変えずに閉じたときは何も書き込みません。<kbd>Ctrl</kbd>+<kbd>Enter</kbd>
+                <p>エディタを開いて、文字を変えずに閉じたときは何も書き込みません。別のウィンドウへ切り替えても、エディタは開いたままで確定しません。<kbd>Ctrl</kbd>+<kbd>Enter</kbd>
                     で確定すると、選択中のすべてのセルに同じ値が入ります。</p>
                 <p>入力・貼り付けした文字列は列の型に合わせて変換されます。</p>
                 <ul class="bullets">
@@ -1178,7 +1201,7 @@ async function save() {
                     <li>boolean: <code>true</code>/<code>1</code>/<code>yes</code>/<code>y</code>/<code>✓</code> は
                         <code>true</code>、<code>false</code>/<code>0</code>/<code>no</code>/<code>n</code> は <code>false</code>。
                     </li>
-                    <li>date: 文字列のまま保持。</li>
+                    <li>date: 文字列のまま保持。いまの値が epoch ミリ秒のセルでは epoch ミリ秒にします。</li>
                 </ul>
                 <p><code>Column.validate</code> に却下された値は、入力内容を残したままエディタが開いたままになります。
                     Enter／Tab／他セルのクリックでもセルから出ないので、その場で直せます（<kbd>Esc</kbd> で取り消し）。
@@ -1229,17 +1252,22 @@ type SelectionStats = {
     average: number | null
     partial?: boolean   // 未読込セルを含む「読込済みのみ」の集計であることを示す
 }</code></pre>
-                <h3>コピー・ペースト・エクスポート</h3>
+                <h3 id="copy-paste">コピー・ペースト・エクスポート</h3>
                 <ul class="bullets">
                     <li>コピーは<strong>整形前の raw 値</strong>を TSV で書き出します（再ペーストで型が崩れない。boolean は
-                        "true" / "false"）。複数レンジは、行範囲か列範囲がそろっているときだけつなげ、そうでなければ最後のレンジだけを書き出します。
+                        "true" / "false"）。複数レンジは、行範囲か列範囲がそろっているときだけつなげ、そうでなければ最後のレンジだけを書き出します。カットは、つなげられないときは行わず、<code>labels.cutMultipleRanges</code>
+                        で知らせます。
+                    </li>
+                    <li><code>date</code> 列の epoch ミリ秒は、文字にしてコピー・書き出しします。利用者の時刻帯で 0 時ちょうどなら
+                        <code>YYYY-MM-DD</code>、それ以外は時刻まで含む ISO 形式です（1.6.0 で対応）。
                     </li>
                     <li>未取得行を含む選択はバルク取得してからコピーします。10 万セル超は
                         <code>platform.confirm</code> で確認、100 万セル超は中止します（CSV 書き出しも同じ）。
                     </li>
                     <li><strong>カット</strong>はクリップボードへ書き込めたときだけセルを消します
                         （拒否・失敗時に消えてデータが失われることはありません）。コピーやカットに失敗すると
-                        <code>labels.copyFailed</code> で知らせます。
+                        <code>labels.copyFailed</code>、貼り付けの失敗は <code>labels.pasteFailed</code>、CSV
+                        書き出しの失敗は <code>labels.exportFailed</code> で知らせます。
                     </li>
                     <li>コピー・カット・貼り付け・フィルを待つ間に行の並びが変わったら、セルを変えずに中止し、
                         <code>labels.changedWhileWaiting</code> で知らせます。
@@ -1265,6 +1293,12 @@ type SelectionStats = {
                         でもコピーと共に使用可）。Excel が UTF-8 として開けるよう、先頭に BOM を付けます。
                         クリップボードを読めない環境ではメニューの「貼り付け」は無効になります
                         （<kbd>Ctrl</kbd>+<kbd>V</kbd> は動作します）。
+                    </li>
+                    <li>列全体か全体を選んで書き出した CSV は、1 行目が列名になります（1.6.0 で対応）。ほかの選択では列名は付きません。値は整形前のもので、<code>select</code>
+                        列は <code>label</code> ではなく値です。
+                    </li>
+                    <li><code>=</code> <code>+</code> <code>-</code> <code>@</code>
+                        で始まる値もそのまま書き出します。Excel が数式として実行することがあるので、信頼できない人が入力したデータの CSV を開くときは注意してください。
                     </li>
                     <li>コンテキストメニューの項目: 切り取り・コピー・貼り付け・CSV 書き出し・（<code>onInsertRow</code>
                         があれば）上に挿入／下に挿入・（<code>onDeleteRows</code> があれば）行を削除・元に戻す・やり直し。
@@ -1322,7 +1356,8 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td>最下行で <kbd>Enter</kbd></td>
-                            <td><code>onAppendRow(total, 1)</code> で行追加を要求し、増えたらその行へ移る（readOnly では何もしない）
+                            <td><code>onAppendRow(total, 1)</code> で行追加を要求し、増えたらその行へ移る（readOnly では何もしない）。編集を確定する
+                                <kbd>Enter</kbd> でも同じ。待つ間に打った文字は新しい行に入る
                             </td>
                         </tr>
                         <tr>
@@ -1343,7 +1378,7 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>Esc</kbd></td>
-                            <td>編集を取り消し</td>
+                            <td>編集を取り消し。オートフィルのドラッグも取り消す</td>
                         </tr>
                         <tr>
                             <td><kbd>Home</kbd> <kbd>End</kbd> / <kbd>PageUp</kbd> <kbd>PageDown</kbd></td>
@@ -1397,7 +1432,11 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>Ctrl</kbd>+クリック</td>
-                            <td>複数レンジ選択</td>
+                            <td>複数レンジ選択。複数選んでいるとき、選択済みのセル・行全体・列全体を <kbd>Ctrl</kbd>+クリックすると、その選択を外す</td>
+                        </tr>
+                        <tr>
+                            <td><kbd>Menu</kbd> / <kbd>Shift</kbd>+<kbd>F10</kbd></td>
+                            <td>アクティブセルの位置でコンテキストメニューを開く</td>
                         </tr>
                         </tbody>
                     </table>
@@ -1406,7 +1445,7 @@ type SelectionStats = {
                     で始めます。見えている先頭のセルが選ばれます。ヘッダのボタンにも <kbd>Tab</kbd> で移れ、<kbd>Enter</kbd> か
                     <kbd>Space</kbd> で押せます。Mac では、上のキーの <kbd>Ctrl</kbd> の代わりに <kbd>Cmd</kbd>
                     が使えます（<kbd>Ctrl</kbd>+<kbd>Space</kbd> を除く）。</p>
-                <p>移動は縦・横ともスクロール追従し、ドラッグ選択／フィルはビューポート端で自動スクロールします。IME
+                <p>移動は縦・横ともスクロール追従し、ドラッグ選択／フィルは、ポインタがビューポートの端にある間、自動でスクロールし続けます（列見出しのドラッグでも同じ）。IME
                     は <code>compositionend</code> で確定されます。<code>readOnly</code>
                     時はコピー・選択・ナビゲーション（Home/End/Page 系含む）のみ有効です（Undo/Redo も効きません）。
                     コンテキストメニューは <kbd>↑</kbd> <kbd>↓</kbd> で移動、<kbd>Enter</kbd> か <kbd>Space</kbd>
@@ -1680,8 +1719,11 @@ const refresh = () =&gt; {
                             <td>未コミット編集（<code>CellEdit[]</code>）を取り出す。</td>
                         </tr>
                         <tr>
-                            <td><span class="pname">clearLocalEdits()</span></td>
-                            <td>コミット後にローカル編集と Undo/Redo をクリア。</td>
+                            <td><span class="pname">clearLocalEdits(saved?)</span></td>
+                            <td>コミット後にローカル編集と Undo/Redo をクリア。<code>getLocalEdits()</code>
+                                で受け取った配列を渡すと、保存した値のままのセルだけを消します。保存中にまた変わったセルは未保存の編集として残り、<code>oldValue</code>
+                                は保存した値になります。Undo/Redo は必ず消えます。<code>saved</code> は 1.6.0 で対応。
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">undo()</span> / <span class="pname">redo()</span></td>
@@ -1689,7 +1731,9 @@ const refresh = () =&gt; {
                         </tr>
                         <tr>
                             <td><span class="pname">invalidate()</span></td>
-                            <td>キャッシュ破棄＋再取得（明示リフレッシュ）。ローカル編集は残ります。</td>
+                            <td>キャッシュ破棄＋再取得（明示リフレッシュ）。ローカル編集は残り、総行数も新しい応答が届くまでそのままです。state
+                                を変えた直後に呼んでも、最新の <code>fetchRows</code> で取り直します。
+                            </td>
                         </tr>
                         </tbody>
                     </table>
@@ -1760,6 +1804,7 @@ const refresh = () =&gt; {
                 <p>ヘッダのボタンのツールチップは <code>filterButton</code> / <code>sortButton</code> / <code>addColumn</code>
                     です。フィルタとソートのボタンは、読み上げでは後ろに列名が付きます。通知には <code>invalidValue</code> /
                     <code>selectionTooLarge</code> / <code>pasteClipped</code> / <code>copyFailed</code> /
+                    <code>pasteFailed</code> / <code>exportFailed</code> / <code>cutMultipleRanges</code> /
                     <code>changedWhileWaiting</code> を使います。</p>
                 <p><code>labels</code> で変えられないのは、boolean エディタの選択肢 "true" / "false" だけです。</p>
             </section>
@@ -1825,9 +1870,10 @@ const refresh = () =&gt; {
                         /
                         <code>FilterOperator</code> / <code>FilterSpec</code> / <code>IconName</code> /
                         <code>IconProps</code> /
-                        <code>IconRenderer</code> / <code>Icons</code> / <code>PlatformAdapter</code> /
+                        <code>IconRenderer</code> / <code>Icons</code> / <code>MenuAction</code> / <code>MenuContext</code> /
+                        <code>MenuItem</code> / <code>PlatformAdapter</code> /
                         <code>Query</code> / <code>RowId</code> /
-                        <code>Selection</code> / <code>SelectionStats</code> / <code>SelectOption</code> / <code>SortDirection</code>
+                        <code>Selection</code> / <code>SelectionKind</code> / <code>SelectionStats</code> / <code>SelectOption</code> / <code>SortDirection</code>
                         /
                         <code>SortMode</code> / <code>SortSpec</code> / <code>ToastKind</code> / <code>VoxLabels</code> /
                         <code>VoxSheetHandle</code> /
@@ -1894,8 +1940,8 @@ type VoxLabels = {
     confirmOk: string; confirmCancel: string
     preparingCopy: string; selectionTooLarge: string
     pasteClipped: string; invalidValue: string
-    copyFailed: string; changedWhileWaiting: string
-    cutMultipleRanges: string
+    copyFailed: string; pasteFailed: string; exportFailed: string
+    changedWhileWaiting: string; cutMultipleRanges: string
 }
 
 // アイコン
@@ -1988,7 +2034,7 @@ columnLetters(26)  // "AA"</code></pre>
     </main>
 
     <nav class="toc" id="toc">
-        <div class="toc-title">On this page</div>
+        <div class="toc-title">このページの内容</div>
         <ul id="tocList"></ul>
     </nav>
 </div>

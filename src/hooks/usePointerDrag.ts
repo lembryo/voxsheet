@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { PointerEvent as ReactPointerEvent } from "react"
+import { useEdgeScroll } from "./useEdgeScroll"
 import { useLatest } from "./useLatest"
 
 /** 「クリック」ではなく「ドラッグ」とみなす移動量(px)。 */
@@ -9,8 +10,11 @@ type Axis = "x" | "y" | "both"
 type Press = { x: number; y: number; id: number; axis: Axis }
 
 type Handlers = {
-    /** ドラッグとみなす距離を超えてから、動くたびに呼ばれる。 */
-    onMove: (e: PointerEvent) => void
+    /**
+     * ドラッグとみなす距離を超えてから、動くたびに呼ばれる。scroll と戻り値は EdgeStep と同じで、
+     * true を返している間は、ポインタが止まっていてもくり返し呼ばれる。
+     */
+    onMove: (e: PointerEvent, scroll: boolean) => boolean
     /** ドラッグして離したとき。 */
     onDrop: (e: PointerEvent) => void
     /** 動かさずに離したとき。 */
@@ -30,6 +34,7 @@ export const usePointerDrag = (handlers: Handlers) => {
     // 押した直後の mousedown から見るため、state とは別に持つ。
     const activeRef = useRef(false)
     const latest = useLatest(handlers)
+    const edgeScroll = useEdgeScroll()
 
     const start = useCallback((e: ReactPointerEvent, axis: Axis) => {
         movedRef.current = false
@@ -40,9 +45,10 @@ export const usePointerDrag = (handlers: Handlers) => {
         if (!activeRef.current) return
         movedRef.current = false
         activeRef.current = false
+        edgeScroll.stop()
         setPress(null)
         latest.current.onEnd()
-    }, [latest])
+    }, [latest, edgeScroll])
     const isActive = useCallback(() => activeRef.current, [])
 
     useEffect(() => {
@@ -55,7 +61,7 @@ export const usePointerDrag = (handlers: Handlers) => {
                 if (Math.max(dx, dy) < DRAG_THRESHOLD) return
                 movedRef.current = true
             }
-            latest.current.onMove(e)
+            edgeScroll.move((scroll) => latest.current.onMove(e, scroll))
         }
         const onUp = (e: PointerEvent) => {
             if (e.pointerId !== press.id) return
@@ -81,7 +87,7 @@ export const usePointerDrag = (handlers: Handlers) => {
             window.removeEventListener("pointercancel", onCancel)
             window.removeEventListener("keydown", onKey)
         }
-    }, [press, cancel, latest])
+    }, [press, cancel, latest, edgeScroll])
 
     return useMemo(() => ({ start, cancel, isActive }), [start, cancel, isActive])
 }

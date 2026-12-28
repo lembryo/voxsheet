@@ -145,6 +145,7 @@ a:hover {
     font-weight: 600;
     color: var(--text-muted);
     padding: 4px 10px;
+    white-space: nowrap;
     background: var(--bg);
 }
 
@@ -405,7 +406,8 @@ code {
     border-radius: 4px;
     padding: 1px 5px;
     color: #c7254e;
-    white-space: nowrap;
+    /* 長い式で画面が横に伸びないよう折り返す */
+    overflow-wrap: break-word;
 }
 
 /* コードブロック */
@@ -434,7 +436,7 @@ pre code {
 pre .lang-tag {
     position: absolute;
     top: 0;
-    right: 52px;
+    right: 62px;
     font-size: 10.5px;
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -589,6 +591,11 @@ kbd {
 }
 
 @media (max-width: 820px) {
+    .site-header {
+        gap: 10px;
+        padding: 0 12px;
+    }
+
     .menu-toggle {
         display: inline-flex;
         align-items: center;
@@ -601,12 +608,16 @@ kbd {
         left: 0;
         z-index: 35;
         transform: translateX(-100%);
-        transition: transform 0.2s ease;
+        /* 閉じている間は Tab で中のリンクに入らないようにする。隠すのは閉じる動きが終わってから */
+        visibility: hidden;
+        transition: transform 0.2s ease, visibility 0s 0.2s;
         box-shadow: var(--shadow-sm);
     }
 
     .sidebar.open {
         transform: translateX(0);
+        visibility: visible;
+        transition-delay: 0s;
     }
 
     .backdrop.show {

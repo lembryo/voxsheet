@@ -52,7 +52,7 @@ const defaultReadText = async (): Promise<string> => {
 }
 
 /**
- * navigator.clipboard が無い環境（https でない社内サイトなど）向けの書き込み。
+ * navigator.clipboard が使えない環境（https でない社内サイトなど）向けの書き込み。
  * 書けたら true。
  */
 const copyWithCommand = (text: string): boolean => {
@@ -75,12 +75,18 @@ const copyWithCommand = (text: string): boolean => {
 }
 
 const defaultWriteText = async (text: string): Promise<void> => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-        await navigator.clipboard.writeText(text)
-        return
+    let reason: unknown = new Error("Clipboard is not available")
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(text)
+            return
+        } catch (error) {
+            // iframe の中など、許可されていない環境でも、下の方法なら書けることがある。
+            reason = error
+        }
     }
     // 黙って成功扱いにすると、切り取りで値だけが消えてしまう。
-    if (!copyWithCommand(text)) throw new Error("Clipboard is not available")
+    if (!copyWithCommand(text)) throw reason
 }
 
 // --- 既定トースト（vox- スタイルの最小内蔵 DOM 実装） ---

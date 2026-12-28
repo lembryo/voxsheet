@@ -46,6 +46,25 @@ export const nextCellInRect = (
         : { row: rect.r1 + Math.floor(index / width), col: rect.c1 + (index % width) }
 }
 
+const isApple = (): boolean =>
+    typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
+
+/**
+ * 文字を打つキーか。修飾キーを使う文字も含める（欧州の配列の AltGr は Ctrl+Alt として届き、
+ * Mac では Option で記号や文字を打つ）。
+ */
+export const isPrintableKey = (e: {
+    key: string
+    ctrlKey: boolean
+    altKey: boolean
+    metaKey: boolean
+    getModifierState: (key: "AltGraph") => boolean
+}): boolean => {
+    if (e.key.length !== 1 || e.metaKey) return false
+    if (e.getModifierState("AltGraph")) return true
+    return !e.ctrlKey && (!e.altKey || isApple())
+}
+
 /** 列の位置（0 始まり）を Excel 式の英字にする（0 → A、25 → Z、26 → AA）。 */
 export const columnLetters = (index: number): string => {
     let letters = ""

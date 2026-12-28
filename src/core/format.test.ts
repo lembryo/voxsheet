@@ -66,6 +66,14 @@ describe("parseInputValue", () => {
         expect(parseInputValue("not a date", "date")).toBe("not a date")
     })
 
+    it("returns epoch milliseconds for a cell that holds them, only for real dates", () => {
+        const parse = (raw: string) => parseInputValue(raw, "date", undefined, 0)
+        expect(parse("2024-02-29")).toBe(new Date(2024, 1, 29).getTime())
+        expect(parse("2024/2/9")).toBe(new Date(2024, 1, 9).getTime())
+        for (const raw of ["2024-02-31", "2024-13-01", "item 5"]) expect(parse(raw)).toBe(raw)
+        expect(parse("")).toBeNull()
+    })
+
     it("resolves select input by option value, not by label", () => {
         const options = [
             { value: "eng", label: "Engineering" },
@@ -90,6 +98,10 @@ describe("formatCellValue", () => {
     it("shows booleans as a check mark or blank", () => {
         expect(formatCellValue(true, col({ type: "boolean" }), 0)).toBe("✓")
         expect(formatCellValue(false, col({ type: "boolean" }), 0)).toBe("")
+        expect(formatCellValue(1, col({ type: "boolean" }), 0)).toBe("✓")
+        expect(formatCellValue(0, col({ type: "boolean" }), 0)).toBe("")
+        // 読めなかった入力は、✓ にせずそのまま見せる。
+        expect(formatCellValue("nope", col({ type: "boolean" }), 0)).toBe("nope")
     })
 
     it("shows date strings as-is and epoch milliseconds as YYYY-MM-DD", () => {
@@ -138,6 +150,9 @@ describe("formatCellValue", () => {
     it("falls back to the type default when a date format cannot parse the value", () => {
         const c = col({ type: "date", format: { kind: "date", options: { year: "numeric" } } })
         expect(formatCellValue("not a date", c, 0)).toBe("not a date")
+        // Date は数字を含む文字列を日付と解釈することがある。
+        expect(formatCellValue("item 5", c, 0)).toBe("item 5")
+        expect(formatCellValue("2024/1/31", c, 0)).toContain("2024")
     })
 
     it("calls a function format for every value, including null", () => {
@@ -151,9 +166,18 @@ describe("formatCellValue", () => {
 describe("toDateInputValue", () => {
     it("normalizes cell values for input[type=date]", () => {
         expect(toDateInputValue(null)).toBe("")
-        expect(toDateInputValue("2024-01-31T10:00:00Z")).toBe("2024-01-31")
-        expect(toDateInputValue(Date.UTC(2024, 0, 31))).toBe("2024-01-31")
+        expect(toDateInputValue("2024-01-31T10:00")).toBe("2024-01-31")
+        expect(toDateInputValue("2024/1/5")).toBe("2024-01-05")
+        expect(toDateInputValue(new Date(2024, 0, 31).getTime())).toBe("2024-01-31")
         expect(toDateInputValue(true)).toBe("")
+        expect(toDateInputValue("not a date")).toBe("")
+    })
+
+    it("uses the user's date for a date-time with an offset", () => {
+        const evening = new Date(2024, 0, 31, 23, 30)
+        const morning = new Date(2024, 0, 31, 0, 30)
+        expect(toDateInputValue(evening.toISOString())).toBe("2024-01-31")
+        expect(toDateInputValue(morning.toISOString())).toBe("2024-01-31")
     })
 })
 
@@ -164,6 +188,18 @@ describe("cellToClipboardText", () => {
         expect(cellToClipboardText(false)).toBe("false")
         expect(cellToClipboardText(1234.5)).toBe("1234.5")
         expect(cellToClipboardText("a")).toBe("a")
+    })
+
+    it("keeps epoch dates through copy and paste, with and without a time", () => {
+        const day = new Date(2024, 0, 31).getTime()
+        const time = new Date(2024, 0, 31, 9, 15, 30, 5).getTime()
+        expect(cellToClipboardText(day, "date")).toBe("2024-01-31")
+        for (const ms of [day, time]) {
+            expect(parseInputValue(cellToClipboardText(ms, "date"), "date", undefined, 0)).toBe(ms)
+        }
+        expect(cellToClipboardText(NaN, "date")).toBe("NaN")
+        // 日付の列でなければ、数値のまま。
+        expect(cellToClipboardText(day, "number")).toBe(String(day))
     })
 })
 

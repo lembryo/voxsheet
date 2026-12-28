@@ -8,6 +8,14 @@ const escapeCell = (text: string, delimiter: string): string => {
     return text
 }
 
+const shareRows = (rects: Rect[]): boolean =>
+    rects.every((rect) => rect.r1 === rects[0]?.r1 && rect.r2 === rects[0]?.r2)
+const shareColumns = (rects: Rect[]): boolean =>
+    rects.every((rect) => rect.c1 === rects[0]?.c1 && rect.c2 === rects[0]?.c2)
+
+/** すべての範囲を 1 つの表につなげられるか（行か列がそろっているか）。 */
+export const canJoinRects = (rects: Rect[]): boolean => shareRows(rects) || shareColumns(rects)
+
 /**
  * 選択レンジ群から区切りテキスト（TSV/CSV）を生成する。
  * - 複数レンジで行範囲が一致 → 列方向に連結
@@ -35,8 +43,7 @@ const buildDelimited = (
 
     if (rects.length > 1) {
         const first = rects[0]!
-        const sameRows = rects.every((rect) => rect.r1 === first.r1 && rect.r2 === first.r2)
-        if (sameRows) {
+        if (shareRows(rects)) {
             const sorted = [...rects].sort((a, b) => a.c1 - b.c1)
             const lines: string[] = []
             for (let r = first.r1; r <= first.r2; r++) {
@@ -50,8 +57,7 @@ const buildDelimited = (
             }
             return lines.join("\n")
         }
-        const sameCols = rects.every((rect) => rect.c1 === first.c1 && rect.c2 === first.c2)
-        if (sameCols) {
+        if (shareColumns(rects)) {
             const sorted = [...rects].sort((a, b) => a.r1 - b.r1)
             return sorted.flatMap(rectToLines).join("\n")
         }
@@ -91,9 +97,17 @@ const readQuotedCell = (text: string, start: number): { value: string; next: num
     return null
 }
 
-/** CSV テキスト（エクスポート用）。 */
-export const buildCsv = (rects: Rect[], getValue: (row: number, col: number) => string): string =>
-    buildDelimited(rects, getValue, ",")
+/** CSV テキスト（エクスポート用）。getName を渡すと、先頭に列名の行を付ける。 */
+export const buildCsv = (
+    rects: Rect[],
+    getValue: (row: number, col: number) => string,
+    getName?: (col: number) => string,
+): string => {
+    const body = buildDelimited(rects, getValue, ",")
+    if (!getName) return body
+    const heading = rects.map((rect) => ({ ...rect, r1: 0, r2: 0 }))
+    return `${buildDelimited(heading, (_r, c) => getName(c), ",")}\n${body}`
+}
 
 /**
  * TSV/Excel 形式のクリップボードテキストを 2 次元配列にパースする。

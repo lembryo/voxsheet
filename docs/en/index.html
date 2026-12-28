@@ -57,7 +57,7 @@
             "description": "A React spreadsheet / data grid component that renders millions of rows smoothly with virtual scrolling. Excel-like selection, editing, autofill, copy & paste, and column resizing, with host-controlled sort, filter, and search.",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Web",
-            "softwareVersion": "1.5.0",
+            "softwareVersion": "1.6.0",
             "programmingLanguage": "TypeScript",
             "url": "https://lembryo.github.io/voxsheet/",
             "downloadUrl": "https://www.npmjs.com/package/@lembryo/voxsheet",
@@ -82,11 +82,11 @@
 </head>
 <body>
 <header class="site-header">
-    <button aria-label="Menu" class="menu-toggle" id="menuToggle">☰</button>
+    <button aria-controls="sidebar" aria-expanded="false" aria-label="Menu" class="menu-toggle" id="menuToggle">☰</button>
     <a class="brand" href="./">
         <span class="logo">V</span>
         <span>voxsheet</span>
-        <span class="ver">v1.5.0</span>
+        <span class="ver">v1.6.0</span>
     </a>
     <span class="spacer"></span>
     <div class="lang-switch">
@@ -238,7 +238,7 @@
                         build and theme.
                     </li>
                 </ul>
-                <h3>How it compares</h3>
+                <h3 id="comparison">How it compares</h3>
                 <p>Several features voxsheet ships by default require a paid plan or a separate license in other major
                     grids (the table below lists representative examples; licenses change, so verify current terms
                     before adopting).</p>
@@ -292,6 +292,8 @@
                     stylesheet as well.</p>
                 <pre data-lang="ts"><code>import { VoxSheet } from "@lembryo/voxsheet"
 import "@lembryo/voxsheet/styles.css"</code></pre>
+                <p>ESM and CommonJS are both supported. Since 1.6.0 the types also resolve with TypeScript's
+                    <code>moduleResolution</code> set to <code>"node16"</code> or <code>"nodenext"</code>.</p>
             </section>
 
             <section id="quickstart">
@@ -336,20 +338,22 @@ export function App() {
     )
 
     return (
-        &lt;VoxSheet
-            columns={columns}
-            totalRows={total}
-            fetchRows={fetchRows}
-            sort={sort}
-            onSortChange={setSort}
-        /&gt;
+        // The grid fills its parent, so without a height here nothing is visible.
+        &lt;div style={{ height: 600 }}&gt;
+            &lt;VoxSheet
+                columns={columns}
+                totalRows={total}
+                fetchRows={fetchRows}
+                sort={sort}
+                onSortChange={setSort}
+            /&gt;
+        &lt;/div&gt;
     )
 }</code></pre>
                 <div class="note">
                     <div class="note-title">Note</div>
                     Header buttons appear <strong>only when the matching callback is provided</strong>. For example, the
-                    sort button shows up only when <code>onSortChange</code> is set.<br />
-                    The grid fills its parent (<code>height: 100%</code>), so give the parent a height.
+                    sort button shows up only when <code>onSortChange</code> is set.
                 </div>
             </section>
 
@@ -399,7 +403,8 @@ export function App() {
                     <li>Carry dates as an <strong>ISO 8601 string</strong> (recommended) or epoch milliseconds,
                         interpreted via column <code>type: "date"</code>. A date-only string such as
                         <code>"2024-01-31"</code> always shows that date; epoch milliseconds show the date in the
-                        user's time zone.
+                        user's time zone. A cell that holds epoch milliseconds keeps them: a date typed or pasted
+                        into it is stored as epoch milliseconds again (since 1.6.0).
                     </li>
                     <li><code>null</code> represents SQL NULL and is distinct from the empty string <code>""</code>.
                     </li>
@@ -493,7 +498,7 @@ export function App() {
 
             <section id="column">
                 <h2>Columns</h2>
-                <h3 style="margin-top:8px">Column</h3>
+                <h3 id="column-props" style="margin-top:8px">Column</h3>
                 <p>Column metadata. <code>type</code> drives rendering, editing, comparison, and autofill. Show/hide a
                     column by including or omitting it from the array (controlled).</p>
                 <div class="table-wrap">
@@ -575,7 +580,7 @@ export function App() {
                         </tbody>
                     </table>
                 </div>
-                <h3>Select (dropdown) columns</h3>
+                <h3 id="column-select">Select (dropdown) columns</h3>
                 <p>Declare <code>type: "select"</code> with <code>options</code> and the cell displays the matching
                     option's <code>label</code> (or the raw value); editing opens a dropdown (choosing an option commits
                     immediately). The blank item sets <code>null</code>. Pasted strings are resolved back to option
@@ -594,7 +599,7 @@ export function App() {
         ],
     },
 ]</code></pre>
-                <h3>Wrapped cells</h3>
+                <h3 id="column-wrap">Wrapped cells</h3>
                 <p>With <code>wrap: true</code>, long text wraps and line breaks are shown inside the cell. The row
                     height does not change, so lines that do not fit are hidden; raise <code>rowHeight</code> to show
                     more lines. String columns also get a multi-line editor, where <kbd>Alt</kbd>+<kbd>Enter</kbd>
@@ -627,9 +632,15 @@ export function App() {
                     </li>
                     <li>Without <code>format</code>: a date string is shown as-is and epoch ms as YYYY-MM-DD in the
                         user's time zone; boolean <code>true</code> shows <code>✓</code> and <code>false</code> is
-                        blank.
+                        blank. Text in a boolean column is shown as-is.
                     </li>
-                    <li>Formatting is display only. Copy and CSV export write the unformatted value.</li>
+                    <li>In <code>date</code> columns, <code>kind: "date"</code> applies to epoch milliseconds and to strings
+                        that begin with a year and month (<code>2024-01-31</code>, <code>2024/1/31</code>, an ISO
+                        date-time). Other text is shown unchanged.
+                    </li>
+                    <li>Formatting is display only. Copy and CSV export write the unformatted value, except that epoch
+                        milliseconds in <code>date</code> columns are <a href="#copy-paste">written as text</a>.
+                    </li>
                 </ul>
             </section>
 
@@ -651,7 +662,7 @@ export function App() {
             <section id="props-data">
                 <h2>Props reference</h2>
                 <p><code>VoxSheetProps</code> grouped by category.</p>
-                <h3 style="margin-top:10px">Data</h3>
+                <h3 id="props-data-list" style="margin-top:10px">Data</h3>
                 <div class="table-wrap">
                     <table class="param-table">
                         <thead>
@@ -672,7 +683,7 @@ export function App() {
                             <td class="ptype">number</td>
                             <td>Total row count. Pass <code>0</code> when unknown — the grid fetches the first chunk
                                 to establish the real count. Once a response carries <code>FetchResult.total</code>,
-                                that value takes precedence until the next query change or <code>invalidate()</code>.
+                                that value takes precedence until the query changes.
                             </td>
                         </tr>
                         <tr>
@@ -784,6 +795,16 @@ export function App() {
                                 <code>--vox-row-height</code> / <code>--vox-font-size</code> /
                                 <code>--vox-row-header-width</code>.
                             </td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">aria-label</span><span class="opt">optional</span></td>
+                            <td class="ptype">string</td>
+                            <td>Names the grid for screen readers. Since 1.6.0.</td>
+                        </tr>
+                        <tr>
+                            <td><span class="pname">aria-labelledby</span><span class="opt">optional</span></td>
+                            <td class="ptype">string</td>
+                            <td>Id of the element that names the grid, such as a heading next to it. Since 1.6.0.</td>
                         </tr>
                         </tbody>
                     </table>
@@ -1040,7 +1061,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">onAppendRow</span></td>
                             <td class="ptype">(atRow: number, count?: number) =&gt; void | Promise&lt;void&gt;</td>
-                            <td>Append rows: Enter on the last row (<code>count = 1</code>), or a paste that runs past the
+                            <td>Append rows: Enter on the last row (<code>count = 1</code>; since 1.6.0, also the Enter that
+                                commits an edit there), or a paste that runs past the
                                 last row (<code>count</code> = missing rows). The grid awaits the return value, then
                                 waits up to 5&thinsp;s for the row count to grow. After Enter it moves to the new row;
                                 after a paste it pastes the rest. If it throws or rejects, <code>onError</code> gets
@@ -1050,7 +1072,8 @@ export function App() {
                         <tr>
                             <td><span class="pname">onInsertRow</span></td>
                             <td class="ptype">(atRow: number, pos: "above" | "below") =&gt; void</td>
-                            <td>Insert-row request from the context menu; <code>atRow</code> is the active cell's row.
+                            <td>Insert-row request from the context menu; <code>atRow</code> is the top row of the selection for
+                                <code>"above"</code> and the bottom row for <code>"below"</code>.
                             </td>
                         </tr>
                         <tr>
@@ -1094,7 +1117,7 @@ export function App() {
                             <td><span class="pname">onError</span></td>
                             <td class="ptype">(err, ctx: { phase: "fetch" | "commit" | "clipboard" }) =&gt; void</td>
                             <td><code>"fetch"</code>: loading rows failed. <code>"clipboard"</code>: copy, paste or CSV export
-                                failed. <code>"commit"</code>: <code>onAppendRow</code> threw or rejected. Saving is your
+                                failed (a toast is shown too). <code>"commit"</code>: <code>onAppendRow</code> threw or rejected. Saving is your
                                 code, so save failures are not reported, and neither are validation rejections. A failed
                                 load also shows a built-in error overlay with a Retry button; if some rows are already
                                 displayed, a small retry bar appears instead and retries only the chunks that failed.
@@ -1116,7 +1139,7 @@ export function App() {
 
 &lt;VoxSheet columns={columns} totalRows={total} fetchRows={fetchRows}
     sort={sort} onSortChange={setSort} /&gt;</code></pre>
-                <h3>Sort modes</h3>
+                <h3 id="sort-modes">Sort modes</h3>
                 <p>Some columns can be ordered more than one way — as <strong>text</strong> or as a
                     <strong>number</strong>, say. Declare the choices with <code>Column.sortModes</code> and the header
                     gains a small <code>▾</code> picker; the chosen mode id rides along on <code>SortSpec.mode</code>,
@@ -1171,7 +1194,9 @@ type FilterSpec = { column: string; operator: FilterOperator; value?: CellValue 
                     / <code>onDirtyChange</code> notifications; dirty cells get the <code>vox-cell--dirty</code> class,
                     but <code>--vox-color-dirty-bg</code> is transparent by default — set it to highlight them). The
                     host reads <code>getLocalEdits()</code> whenever it likes, resolves each <code>row</code> to a stable
-                    id with <code>getRowId(row)</code>, persists, then calls <code>clearLocalEdits()</code>.
+                    id with <code>getRowId(row)</code>, persists, then calls <code>clearLocalEdits(edits)</code> with the
+                    same array, so edits typed while saving are kept (the argument is new in 1.6.0). The undo history is
+                    cleared either way.
                     <code>getRowId</code> only knows loaded rows, so keep the <code>ids</code> from
                     <code>fetchRows</code> yourself if edits may be far apart. Undo keeps up to 200 steps. Undo and redo
                     from the keyboard or menu select the changed cells and scroll to them.</p>
@@ -1181,7 +1206,8 @@ async function save() {
     const edits = ref.current!.getLocalEdits()  // CellEdit[]
     // resolve row → stable id and persist (e.g. via PATCH)
     await commitToServer(edits.map((e) =&gt; ({ ...e, id: ref.current!.getRowId(e.row) })))
-    ref.current!.clearLocalEdits()               // clear after success
+    // clear what was saved; cells edited again in the meantime stay
+    ref.current!.clearLocalEdits(edits)
 }
 
 &lt;VoxSheet ref={ref} ... onDirtyChange={setDirty} /&gt;</code></pre>
@@ -1195,13 +1221,14 @@ async function save() {
                     composition on a cell opens the editor with the composed text. Typing (or committing a
                     composition) puts the caret after the inserted text; <kbd>F2</kbd> and double-click select the
                     whole value.</p>
-                <p>Opening and closing an editor without changing the text writes nothing.
+                <p>Opening and closing an editor without changing the text writes nothing. Switching to another window
+                    keeps the editor open and commits nothing.
                     <kbd>Ctrl</kbd>+<kbd>Enter</kbd> puts the typed value into every selected cell.</p>
                 <p>Input is parsed by column type: empty input becomes <code>""</code> for string columns and
                     <code>null</code> otherwise; numbers accept thousands separators (<code>1,234</code>) and full-width
                     digits, while text such as <code>1,5</code>, <code>0x10</code> or <code>Infinity</code> stays a
                     string; booleans accept <code>true/1/yes/y/✓</code> and <code>false/0/no/n</code>; dates are kept as
-                    the typed string.</p>
+                    the typed string, or as epoch milliseconds when the cell already held epoch milliseconds.</p>
                 <p>A value rejected by <code>Column.validate</code> shows an error toast and keeps the editor open with
                     the text you typed, so it can be fixed in place — Enter, Tab and clicking another cell do not leave
                     the cell until the value is accepted (or <kbd>Esc</kbd> cancels). When it returns
@@ -1257,19 +1284,26 @@ type SelectionStats = {
     average: number | null
     partial?: boolean   // stats cover loaded cells only
 }</code></pre>
-                <h3>Copy, paste &amp; export</h3>
+                <h3 id="copy-paste">Copy, paste &amp; export</h3>
                 <ul class="bullets">
                     <li>Copy writes <strong>raw (unformatted) values</strong> as TSV (booleans as
                         <code>true</code>/<code>false</code>), so pasting back never corrupts types. Multiple ranges are
                         joined only when they share the same rows (side by side) or the same columns (stacked);
-                        otherwise only the active range is copied. CSV export follows the same rule.
+                        otherwise only the active range is copied. CSV export follows the same rule. Cut refuses such
+                        ranges and shows <code>labels.cutMultipleRanges</code>.
+                    </li>
+                    <li>Epoch milliseconds in <code>date</code> columns are copied and exported as text:
+                        <code>YYYY-MM-DD</code> when they are midnight in the user's time zone, otherwise a full ISO
+                        date-time. Since 1.6.0.
                     </li>
                     <li>Selections spanning unloaded rows are bulk-fetched before copying. Copies and exports above
                         100&thinsp;000 cells ask for confirmation via <code>platform.confirm</code>; above
                         1&thinsp;000&thinsp;000 cells they are refused.
                     </li>
                     <li><strong>Cut</strong> clears the cells only after the clipboard write succeeded, so a denied
-                        write never loses data. A failed copy or cut is reported with <code>labels.copyFailed</code>.
+                        write never loses data. A failed copy or cut is reported with <code>labels.copyFailed</code>, a
+                        failed paste with <code>labels.pasteFailed</code>, and a failed CSV export with
+                        <code>labels.exportFailed</code>.
                     </li>
                     <li>If the row order changes while a copy, cut, paste or fill is waiting, it stops without changing any cell and
                         <code>labels.changedWhileWaiting</code> is shown.
@@ -1301,6 +1335,14 @@ type SelectionStats = {
                         Paste entry is disabled where the browser cannot read the clipboard;
                         <kbd>Ctrl</kbd>+<kbd>V</kbd> still works. The menu is keyboard-operable (<kbd>↑</kbd>
                         <kbd>↓</kbd> / <kbd>Enter</kbd> or <kbd>Space</kbd> / <kbd>Esc</kbd>).
+                    </li>
+                    <li>The CSV starts with a header row of column names when whole columns or everything is selected
+                        (since 1.6.0); other selections have no header row. Values are raw: a <code>select</code> cell
+                        gives its value, not its label.
+                    </li>
+                    <li>Values starting with <code>=</code> <code>+</code> <code>-</code> <code>@</code> are written
+                        unchanged, and Excel may run them as formulas. Be careful when opening a CSV that contains data
+                        from people you do not trust.
                     </li>
                     <li>Right-clicking inside the selection keeps it, so the menu acts on the whole range.
                         Right-clicking outside selects that cell first.
@@ -1363,7 +1405,8 @@ type SelectionStats = {
                         <tr>
                             <td><kbd>Enter</kbd> on the last row</td>
                             <td>Calls <code>onAppendRow(total, 1)</code> and moves to the new row once it is added (nothing
-                                in <code>readOnly</code>)
+                                in <code>readOnly</code>). The <kbd>Enter</kbd> that commits an edit there does the same.
+                                Characters typed while waiting go into the new row.
                             </td>
                         </tr>
                         <tr>
@@ -1378,7 +1421,7 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>Esc</kbd></td>
-                            <td>Cancel editing</td>
+                            <td>Cancel editing, or cancel an autofill drag</td>
                         </tr>
                         <tr>
                             <td><kbd>Home</kbd> <kbd>End</kbd> / <kbd>PageUp</kbd> <kbd>PageDown</kbd></td>
@@ -1443,7 +1486,13 @@ type SelectionStats = {
                         </tr>
                         <tr>
                             <td><kbd>Ctrl</kbd>+click</td>
-                            <td>Multi-range selection</td>
+                            <td>Multi-range selection. With several ranges selected, <kbd>Ctrl</kbd>+click on a selected cell, whole
+                                row or whole column removes that range.
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><kbd>Menu</kbd> / <kbd>Shift</kbd>+<kbd>F10</kbd></td>
+                            <td>Open the context menu at the active cell</td>
                         </tr>
                         </tbody>
                     </table>
@@ -1453,7 +1502,7 @@ type SelectionStats = {
                     <kbd>Space</kbd>. On a Mac, <kbd>Cmd</kbd> works in place of <kbd>Ctrl</kbd> in the keys above, except for
                     <kbd>Ctrl</kbd>+<kbd>Space</kbd>.</p>
                 <p>Navigation scrolls to follow both vertically and horizontally, and drag-selection / fill auto-scroll
-                    at the viewport edges. IME is committed on <code>compositionend</code>. In <code>readOnly</code>
+                    at the viewport edges for as long as the pointer stays there, also when dragging column headers. IME is committed on <code>compositionend</code>. In <code>readOnly</code>
                     mode only copy, selecting and navigation (including Home/End/Page keys) are active from the
                     keyboard. See <a href="#props-behavior"><code>readOnly</code></a> for what stays available with the
                     mouse.</p>
@@ -1744,8 +1793,12 @@ const refresh = () =&gt; {
                             <td>Pull uncommitted edits (<code>CellEdit[]</code>).</td>
                         </tr>
                         <tr>
-                            <td><span class="pname">clearLocalEdits()</span></td>
-                            <td>Clear local edits and undo/redo after a commit.</td>
+                            <td><span class="pname">clearLocalEdits(saved?)</span></td>
+                            <td>Clear local edits and undo/redo after a commit. With the array you got from
+                                <code>getLocalEdits()</code>, only cells that still hold the saved value are cleared. A
+                                cell changed again while saving stays as an unsaved edit, and its <code>oldValue</code>
+                                becomes the saved value. Undo/redo is always cleared. <code>saved</code>: since 1.6.0.
+                            </td>
                         </tr>
                         <tr>
                             <td><span class="pname">undo()</span> / <span class="pname">redo()</span></td>
@@ -1753,7 +1806,10 @@ const refresh = () =&gt; {
                         </tr>
                         <tr>
                             <td><span class="pname">invalidate()</span></td>
-                            <td>Drop the cache and refetch (explicit refresh). Local edits are kept.</td>
+                            <td>Drop the cache and refetch (explicit refresh). Local edits are kept, and so is the known total
+                                until the new response arrives. Called right after a state update, it uses the latest
+                                <code>fetchRows</code>.
+                            </td>
                         </tr>
                         </tbody>
                     </table>
@@ -1829,7 +1885,8 @@ const refresh = () =&gt; {
                 <p>The header buttons (<code>filterButton</code> / <code>sortButton</code> / <code>addColumn</code>) use their
                     label as the tooltip; screen readers hear the filter and sort labels followed by the column name. The
                     toasts use <code>invalidValue</code>, <code>selectionTooLarge</code>, <code>pasteClipped</code>,
-                    <code>copyFailed</code> and <code>changedWhileWaiting</code>.</p>
+                    <code>copyFailed</code>, <code>pasteFailed</code>, <code>exportFailed</code>,
+                    <code>cutMultipleRanges</code> and <code>changedWhileWaiting</code>.</p>
                 <p>Only the boolean editor options "true" / "false" are not covered by <code>labels</code>.</p>
             </section>
 
@@ -1878,11 +1935,21 @@ const refresh = () =&gt; {
 
             <section id="types">
                 <h2>Type reference</h2>
-                <p>The main public types. Also exported: <code>Column</code>, <code>ColumnFormat</code>,
-                    <code>Query</code>, <code>FetchResult</code>, <code>FetchRowsFn</code>, <code>VoxSheetHandle</code>,
-                    <code>VoxSheetProps</code> (covered above), and the values <code>DEFAULT_LABELS</code> /
-                    <code>DEFAULT_ICONS</code> / <a href="#functions"><code>fillSeries</code> /
-                        <code>columnLetters</code></a>.</p>
+                <p><code>@lembryo/voxsheet</code> exports the following. The main types are listed below.</p>
+                <ul class="bullets">
+                    <li>Values: <code>VoxSheet</code> / <code>DEFAULT_LABELS</code> / <code>DEFAULT_ICONS</code> / <a
+                        href="#functions"><code>fillSeries</code> / <code>columnLetters</code></a></li>
+                    <li>Types: <code>CellAddress</code> / <code>CellContext</code> / <code>CellEdit</code> / <code>CellValue</code> /
+                        <code>Column</code> / <code>ColumnAlign</code> / <code>ColumnFormat</code> / <code>ColumnType</code> /
+                        <code>ConfirmOptions</code> / <code>EditAction</code> / <code>FetchResult</code> / <code>FetchRowsFn</code> /
+                        <code>FilterOperator</code> / <code>FilterSpec</code> / <code>IconName</code> / <code>IconProps</code> /
+                        <code>IconRenderer</code> / <code>Icons</code> / <code>MenuAction</code> / <code>MenuContext</code> /
+                        <code>MenuItem</code> / <code>PlatformAdapter</code> / <code>Query</code> / <code>RowId</code> /
+                        <code>Selection</code> / <code>SelectionKind</code> / <code>SelectionStats</code> / <code>SelectOption</code> /
+                        <code>SortDirection</code> / <code>SortMode</code> / <code>SortSpec</code> / <code>ToastKind</code> /
+                        <code>VoxLabels</code> / <code>VoxSheetHandle</code> / <code>VoxSheetProps</code>
+                    </li>
+                </ul>
                 <pre data-lang="ts"><code>type CellValue = string | number | boolean | null
 type ColumnType = "string" | "number" | "date" | "boolean" | "select"
 type ColumnAlign = "left" | "right" | "center"
@@ -1943,8 +2010,8 @@ type VoxLabels = {
     confirmOk: string; confirmCancel: string
     preparingCopy: string; selectionTooLarge: string
     pasteClipped: string; invalidValue: string
-    copyFailed: string; changedWhileWaiting: string
-    cutMultipleRanges: string
+    copyFailed: string; pasteFailed: string; exportFailed: string
+    changedWhileWaiting: string; cutMultipleRanges: string
 }
 
 // Icons

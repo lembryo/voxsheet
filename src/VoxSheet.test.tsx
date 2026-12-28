@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { useState } from "react"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { VoxSheet } from "./VoxSheet"
 import type { FetchResult, FetchRowsFn, SortSpec } from "./types"
 
@@ -330,7 +330,7 @@ describe("VoxSheet", () => {
             fireEvent.doubleClick(cell)
             const input = container.querySelector(".vox-cell-input") as HTMLInputElement
             fireEvent.change(input, { target: { value } })
-            fireEvent.blur(input)
+            act(() => input.blur())
         }
         edit("changed")
         await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).not.toBeNull())
@@ -649,7 +649,7 @@ describe("VoxSheet", () => {
         fireEvent.doubleClick(cell)
         const input = container.querySelector(".vox-cell-input") as HTMLInputElement
         fireEvent.change(input, { target: { value: "edited" } })
-        fireEvent.blur(input)
+        act(() => input.blur())
         await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true))
         // ソート変更 → 表示行 index が別レコードを指すため、ローカル編集は破棄される。
         fireEvent.click(screen.getByRole("button", { name: "Sort A" }))
@@ -715,7 +715,7 @@ describe("VoxSheet", () => {
             fireEvent.doubleClick(cell)
             const input = container.querySelector(".vox-cell-input") as HTMLInputElement
             fireEvent.change(input, { target: { value } })
-            fireEvent.blur(input)
+            act(() => input.blur())
         }
         edit("changed")
         await waitFor(() => expect(container.querySelector(".vox-cell--dirty")).not.toBeNull())
@@ -763,7 +763,7 @@ describe("VoxSheet", () => {
         fireEvent.doubleClick(cell)
         const input = container.querySelector(".vox-cell-input") as HTMLInputElement
         fireEvent.change(input, { target: { value: "bad" } })
-        fireEvent.blur(input)
+        act(() => input.blur())
         expect(notify).toHaveBeenCalledWith("error", "NG")
         // 入力内容を残したままエディタは開いている（Excel 同様、直せる）。
         const stillOpen = container.querySelector(".vox-cell-input") as HTMLInputElement

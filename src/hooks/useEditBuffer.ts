@@ -28,6 +28,8 @@ type Change = { row: number; col: number; before: CellState; after: CellState; b
 export const useEditBuffer = ({ onCellChange, onDirtyChange }: Params) => {
     const editsRef = useRef<Map<string, CellValue>>(new Map())
     const originalRef = useRef<Map<string, CellValue>>(new Map())
+    /** 編集を元の値に戻したセルと、その値。保存中に戻された分を clear(saved) で見分ける。 */
+    const revertedRef = useRef<Map<string, CellValue>>(new Map())
     const undoRef = useRef<Change[][]>([])
     const redoRef = useRef<Change[][]>([])
     const onCellChangeRef = useLatest(onCellChange)
@@ -68,6 +70,7 @@ export const useEditBuffer = ({ onCellChange, onDirtyChange }: Params) => {
                 } else {
                     editsRef.current.delete(key)
                     originalRef.current.delete(key)
+                    revertedRef.current.set(key, newValue)
                 }
                 changes.push({ row, col, before, after: { edited, value: newValue }, base })
                 onCellChangeRef.current?.({ row, col, oldValue: base ?? null, newValue })
@@ -94,6 +97,7 @@ export const useEditBuffer = ({ onCellChange, onDirtyChange }: Params) => {
                 // 元の値が分からないまま編集を取り消したときは、伝えられる値が無いので通知しない
                 //（null を伝えると、都度保存するホストが元の値を消してしまう）。
                 if (known === undefined) return
+                revertedRef.current.set(key, known)
             }
             onCellChangeRef.current?.({
                 row,
@@ -150,13 +154,40 @@ export const useEditBuffer = ({ onCellChange, onDirtyChange }: Params) => {
         return result
     }, [])
 
-    const clear = useCallback(() => {
-        editsRef.current.clear()
-        originalRef.current.clear()
-        undoRef.current = []
-        redoRef.current = []
-        finishAction()
-    }, [finishAction])
+    /**
+     * 編集と履歴を捨てる。saved（保存した編集）を渡すと、保存を待つ間に変わったセルは残し、
+     * 元の値を保存した値に置き換える。
+     */
+    const clear = useCallback(
+        (saved?: CellEdit[]) => {
+            if (saved) {
+                for (const { row, col, newValue } of saved) {
+                    const key = keyOf(row, col)
+                    const reverted = revertedRef.current.get(key)
+                    if (editsRef.current.has(key)) {
+                        if (editsRef.current.get(key) === newValue) {
+                            editsRef.current.delete(key)
+                            originalRef.current.delete(key)
+                            continue
+                        }
+                    } else if (reverted !== undefined) {
+                        editsRef.current.set(key, reverted)
+                    } else {
+                        continue
+                    }
+                    originalRef.current.set(key, newValue)
+                }
+            } else {
+                editsRef.current.clear()
+                originalRef.current.clear()
+            }
+            revertedRef.current.clear()
+            undoRef.current = []
+            redoRef.current = []
+            finishAction()
+        },
+        [finishAction],
+    )
 
     const canUndo = useCallback(() => undoRef.current.length > 0, [])
     const canRedo = useCallback(() => redoRef.current.length > 0, [])
